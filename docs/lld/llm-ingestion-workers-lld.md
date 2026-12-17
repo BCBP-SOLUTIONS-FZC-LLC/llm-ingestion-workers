@@ -5,17 +5,17 @@
 | Field | Value |
 |---|---|
 | Document type | Low-Level Design (LLD) |
-| Service | `llm-ingestion-workers`: the Temporal workers of the Ingestion Service. Repository `llm-ingestion-workers`, **created** on GitHub at `git@github.com:BCBP-SOLUTIONS-FZC-LLC/llm-ingestion-workers.git` (2026-12-10); no code in it yet |
-| Revision | 0.4 (draft), 2026-12-10. Supersedes rev 0.3, rev 0.2 and rev 0.1 (2026-12-10) |
-| Base HLD | `LLM Service High-Level Design` v0.36 (PR #8, merged to `main` on 10 December 2026, commit f431afa, approved and merged by the TL): §5.1 Ingestion, §5.4 LLM Worker Pool (now Retrieval & Generation only), §5.4a Ingestion Workers, §5.7 shared infrastructure, §6 Ingestion pipeline, §17 scaling, §18.2 repositories |
-| Parent design | **Ingestion Service LLD rev 0.12** (`docs/lld/llm-ingestion-lld.md` in `llm-ingestion`, cited as **ING**). ING owns the data model, the state machine, the pipeline stages, erasure, the engine and every write. This document specifies only how those are run on Temporal |
-| Template | **Worker Pool LLD rev 0.19** (`docs/lld/llm-lld-workers-service.md` in `llm-retrieval-generation-workers`, cited as **WPL**). Its layout, rules and tooling are followed. What may be copied and what may not is the Worker Pool's own list, `llm-retrieval-generation-workers` `docs/ingestion-patterns-from-the-worker-pool.md` (cited as **PAT**) |
-| Peer documents | Retrieval & Generation LLD rev 2.190 (`main`, commit a7083e8; cited as R&G LLD); Tender Service LLD v0.17; the Workflow Engine team's answers recorded in WPL §20.2 |
+| Service | `llm-ingestion-workers`: the Temporal workers of the Ingestion Service. Repository `llm-ingestion-workers`, **created** on GitHub at `git@github.com:BCBP-SOLUTIONS-FZC-LLC/llm-ingestion-workers.git` (2026-12-10); README and docs only, no code |
+| Revision | 0.5 (draft), 2026-12-16. Supersedes rev 0.4, rev 0.3, rev 0.2 and rev 0.1 (2026-12-10) |
+| Base HLD | `LLM Service High-Level Design` **v0.40** (`main`, read on 16 December 2026): §5.4a Ingestion Workers (line 822), §5.7 shared infrastructure (line 931), §17.1 sizing (line 2512), §18.2 repositories (row at line 2640), the Kubernetes namespaces (line 392, CHANGED v0.38). v0.36 (PR #8) made the Ingestion workers a separate deployment; v0.37 settled the repository names; v0.38 gave each deployable its own namespace |
+| Parent design | **Ingestion Service LLD rev 0.13** (`docs/lld/llm-ingestion-lld.md` in `llm-ingestion`, cited as **ING**), read on `main` at commit `cc9108f` (pull request #2, merged on 17 December 2026 as a squash), so every ING cite below is by id or section, never by line. ING owns the data model, the state machine, the pipeline stages, erasure, the engine and every write. This document specifies only how those are run on Temporal |
+| Template | **Worker Pool LLD rev 0.24** (`docs/lld/llm-lld-retrieval-generation-workers-service.md` in `llm-retrieval-generation-workers`, `main` commit 22907be; cited as **WPL**). Its layout, rules and tooling are followed. What may be copied and what may not is the Worker Pool's own list, `llm-retrieval-generation-workers` `docs/ingestion-patterns-from-the-worker-pool.md` (cited as **PAT**). Rev 0.20 to 0.24 changed nothing this document copies: they re-pin the engine and rename the repository (0.20, 0.21), fix slot leaks (0.22, 0.23) and answer Ingestion's W8 (0.24, I-2) |
+| Peer documents | Retrieval & Generation LLD rev 2.205 (`main`, commit c10f445; cited as R&G LLD); Tender Service LLD rev 0.32 (`docs/lld/tender_service.md` on GitHub, read on 17 December 2026) and Tender's reply of 15 December 2026 (T31 to T33); Platform's encryption LLD and its reply to the AI team (`platform-encryption-lld.md`, `platform-reply-to-ai-team.md`, 15 and 16 December 2026; cited as **PEL**); IAM pull request #84 (merged, `d29eb10`); the Workflow Engine team's answers recorded in WPL §20.2 (WE-1 to WE-9), and the Workflow Execution Service's own LLD (`workflow-execution-service` `docs/lld/execution_service.md`, a peer service's assumptions, not the operator's answer) |
 | Language and runtime | Python 3.15 (inside the HLD's "3.12 or newer" baseline, as in ING OQ-14 and WPL D-5), Temporal Python SDK. No LangGraph |
-| Deployment stage | Repository created; not built. No code, no tests, no deployment exist |
+| Deployment stage | Repository created; the workers are not built. No worker code, no tests, no deployment exist. The engine they wrap is partly built in `llm-ingestion`: `ENGINE_API_VERSION` 0.2.0 has 6 of the 28 functions of §4.2 and no `engine-v*` tag yet (§4.7) |
 | Owner | Amaan (Ingestion) |
-| Reviewer, Approver | To be named, with ING D-0 |
-| Status | **Draft.** Not reviewed, not signed. Every decision marked *proposed* waits for its approver (§20). The repository decision is the TL's and is written down: HLD v0.36 (PR #8, approved and merged by the TL, 10 December 2026) and the creation of this repository (ING D-2, OQ-3 closed; WPL D-4, I-1) |
+| Reviewer, Approver | Amaan (named by the owner, 16 December 2026; the same person as the owner, so the TL may ask for an independent reviewer) |
+| Status | **Draft.** On 17 December 2026 the owner decided IOQ-15 to IOQ-19 and accepted LI-1 to LI-19 (the TL may override; the tag of IOQ-19 does not exist yet, and Platform still confirms LI-18); Platform's new library added IOQ-22 and IOQ-21 (the latter closed the same day on Platform's own LLD and Tender's code), and Tender's code added IOQ-23 (closed for Ingestion the same day on Platform's reply: Tender and Platform deliver the change); the cites were re-synced to the merged Ingestion Service `main`. Rev 0.5 is still uncommitted, so it was amended, not renumbered. Three of the nine sign-off rows are signed (S4 to S6, 16 December 2026); S5 and S6 were signed before the review fixes of rev 0.5 (IWA-11, IWB-9, IWE-1 to IWE-3, IWS-11, IWS-12) and need a second read of those sections. Rev 0.5 re-syncs the document to ING rev 0.13 and the peers above and gives every open item (§18) a position backed by evidence, an owner and an ask; items that other teams or a measurement own stay open. Every decision marked *proposed* waits for its approver (§20). The repository decision is the TL's and is written down: HLD v0.36 (PR #8, approved and merged by the TL, 10 December 2026) and the creation of this repository (ING D-2, OQ-3 closed; WPL D-4, I-1) |
 
 > **Scope note.** This document refines ING §9 (Workflows and the Worker Pool) into an implementable design for one repository with two deployments. It does not restate ING. A rule that ING owns is cited by its id and not repeated. Where this document needs something ING does not give, it is written down as an **ask of the engine** (§4.7, `EA-n`) or as a **deviation** (§1.3, `D-n`) and is never resolved silently. ING stays authoritative for every write, state and event.
 
@@ -71,8 +71,9 @@ Both deployments are built from **one image** and pin **one engine tag**. They d
 | Temporal cluster (Workflow Engine team) | Namespace `llm-ingestion-<env>`, mTLS, Worker Deployments | Polling and history | WPL §5.1, WE-1 to WE-5 |
 | Worker Pool (`llm-retrieval-generation-workers`) | Patterns, CI shape, chart shape (PAT) | Nothing at run time | PAT |
 | Model Gateway | Nothing directly. The engine calls `embed` and OCR from inside an activity | Nothing | ING §7.6, §21.3 |
-| Retrieval & Generation | Nothing directly. The engine calls C-I1, C-I2, C-I4, C-I6, C-I8 from inside an activity | Nothing | ING §21.2 |
-| Platform | Kubernetes namespace `llm-ingestion-workers`, IRSA roles, secrets, the autoscaler, the codec key | Nothing | ING OQ-2 |
+| Retrieval & Generation | Nothing directly. The engine calls R&G from inside an activity: the ingest worker C-I1, C-I2 and C-I4 (C-I8 later, with promotion); the erase worker C-I2 and C-I6 (§9.3) | Nothing | ING §17.2, §21.2 |
+| IAM | Nothing directly. The engine's `erase_should_proceed` calls I-17 (`plan-context`) before a tenant purge deletes; the erase worker is the only caller (§6.3) | Nothing | ING ID-38, §17.2; IAM PR #84 |
+| Platform | Kubernetes namespace `llm-ingestion-workers`, IRSA roles, secrets, the autoscaler, the codec key, the key service and its decrypt-only policy for the ingest worker (§13.5) | Nothing | ING OQ-2, ID-37; PEL |
 
 ### 1.3 What this document decides, and what it defers
 
@@ -84,12 +85,14 @@ Both deployments are built from **one image** and pin **one engine tag**. They d
 
 | # | The HLD, ING or WPL says | This document | Section |
 |---|---|---|---|
-| D-1 | ~~The HLD puts ingestion and generation workers in one repository, `llm-workers`~~ **Closed.** HLD v0.36 (PR #8) makes the Ingestion workers a separate deployment in their own repository (§5.4a, §18.2 lines 2637 to 2642) | Own repository `llm-ingestion-workers` and own Kubernetes namespace `llm-ingestion-workers` (the HLD leaves the namespace and the queue names open; decided here, ING ID-31, for the HLD alignment PR) | §3.2, §16.1 |
+| D-1 | ~~The HLD puts ingestion and generation workers in one repository, `llm-workers`~~ **Closed.** HLD v0.36 (PR #8) makes the Ingestion workers a separate deployment in their own repository (§5.4a, §18.2 lines 2637 to 2642) | Own repository `llm-ingestion-workers` and own Kubernetes namespace `llm-ingestion-workers` (HLD v0.38 names the namespace, proposed until Platform confirms it; the queue names are still open in HLD §5.4a and are decided here, ING ID-31, ID-37) | §3.2, §16.1 |
 | D-2 | ING §9.2 lists `cancel_workflows` as an engine function | The engine has no `temporalio` (ING DEP-6, WPL WD-4) and cannot cancel a workflow. Cancellation is a workflow command here, and the wait for its acknowledgement is a workers-side activity (`await_closed`) | §8.4, §8.5 |
 | D-3 | ING §9.1 has one work queue per worker | Each worker also polls a **control queue**, so a state write (quarantine, hold, notify) never waits behind a parse (WPL §3.4, LW-16) | §5.3 |
-| D-4 | ING §9.2's engine table has no function to quarantine after a timeout, record a hold, read a version's state, admit a version, close a superseded version after its workflow is cancelled, list the work to cancel, check a tenant soak, or read a promotion job | Requested as engine additions EA-1 to EA-10 | §4.7 |
+| D-4 | ING §9.2's engine table has no function to quarantine after a timeout, record a hold, read a version's state, admit a version, close a superseded version after its workflow is cancelled, list the work to cancel, check a tenant soak, or read a promotion job | Requested as engine additions EA-1 to EA-11 (EA-1 to EA-10 adopted in ING §9.2; EA-11 is ING ID-40). EA-1 to EA-4 and EA-6 are built (engine 0.2.0); the rest are not (§4.7) | §4.7 |
 | D-5 | The Workflow team's default is *pinned* workflows (WPL WE-5) | All four workflows **auto-upgrade** with patch markers, because a held version or a tenant soak can wait for days (as WPL LW-12 does for its long parent) | §5.5 |
 | D-6 | ING §9.1 says `ReindexVersionWorkflow` is its own workflow | It is, but it runs under the version's ingest id (`ingest:{document_version_id}:{attempt}`), so ING ST-4's "one workflow per version" holds across a retry | §5.2 |
+| D-7 | HLD §5.4a (line 836) says "one ingestion queue", and HLD §17.1 (line 2512) has one Ingestion workers line, 2 to 10 pods | Two deployments with their own queues, control queues and pod counts: ingest 2 to 10, erase 1 to 2. This is ING deviation 34 (ID-31, WK-9); it goes into the HLD alignment PR (ING OQ-25) | §5.3, §16.3 |
+| D-8 | ING §9.2 gives `parse` one `start_to_close` and three attempts | `parse` also has one `schedule_to_close` for all its attempts, below the workflow's active bound (ING ID-39, decided by the owner). The earlier 3 × 7,200 s of this document exceeded the 14,400 s bound | §5.6 |
 
 ### 1.4 How a document moves through the workers
 
@@ -120,7 +123,7 @@ sequenceDiagram
 1. **Workflows plan, activities work.** Workflow code performs no I/O (WPL WDT-1).
 2. **One write path.** No SQL, no `boto3`, no `qdrant_client`, no raw HTTP in this repository. Every read and write is an engine call (WPL WD-3, ING DEP-6).
 3. **The row is the truth.** Every wait wakes on a timer and reads the version's row through the engine. Nothing waits for a signal (WPL principle 8). ING §6 is the state machine; this service never decides a state.
-4. **No content in history.** Workflow input, activity results, heartbeat details and failure messages carry ids, counts and codes only (ING INT-8). The payload codec encrypts even those (§13.2).
+4. **No content in history.** Workflow input, activity results, heartbeat details and failure messages carry ids, counts and codes only (ING INT-8). The payload codec encrypts payloads; workflow ids and search attributes are not payloads and are not encrypted, so they carry the ids and codes of ING ST-4 and nothing else (IWS-11).
 5. **A hold is not a failure.** A busy or down dependency ends an activity with `Hold`; the workflow waits and tries again. A quarantine comes only from the engine's classification (ING INT-9, ID-11).
 6. **Erasure never waits for parsing.** Erasure runs on its own queue, worker and identity (ING WK-9).
 7. **A repeat is safe.** Every activity can run twice. The engine makes it idempotent (ING §13.2).
@@ -213,7 +216,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    T[Tender events] --> S[Ingestion Service<br/>llm-ingestion, namespace llm-rag]
+    T[Tender events] --> S[Ingestion Service<br/>llm-ingestion, namespace llm-ingestion]
     S -->|start workflow| TM[Temporal<br/>llm-ingestion-&lt;env&gt;]
     TM --> WI[llm-ingestion-workers-ingest<br/>queue llm-ingestion]
     TM --> WE[llm-ingestion-workers-erase<br/>queue llm-ingestion-erase]
@@ -225,6 +228,7 @@ flowchart LR
     ENG --> VK[(Valkey)]
     ENG --> GW[Model Gateway]
     ENG --> RG[R&G internal routes]
+    ENG --> IAM[IAM I-17<br/>erase worker only]
     ENG --> KS[Key service]
     ENG --> DP[Domain Profile Service]
 ```
@@ -243,23 +247,26 @@ llm-ingestion-workers/
     pyproject.toml               requires-python 3.15; pins the engine by tag (§4.6)
     src/llm_ingestion_workers/
       workflows/                 IngestVersionWorkflow, ReindexVersionWorkflow, EraseScopeWorkflow, PromotionCopyWorkflow
-      activities/                thin wrappers over the engine; _guard.py (error mapping); await_closed; heartbeat.py
+      activities/                thin wrappers over the engine port; ports.py (the EnginePort Protocol); engine_api.py (the one module that imports `ingestion.engine`, IWD-11); build.py (the work and control activity lists per role); _guard.py (error mapping); await_closed; heartbeat.py
       codec/                     payload codec and failure converter (§13.2)
       queues.py                  queue names and the role-to-queue table (§5.3)
       tuning.py                  workflow numbers as code, not settings (WPL ADR-0004)
+      types.py, errors.py        the plain types (no text field); error codes and their fixed messages (§4.3, §19)
+      config.py                  validated settings; queue and deployment names are derived, never configured
       worker.py                  bootstrap per role: a work worker and a control worker
       versioning/                deployment names, patch markers, replay helpers
-      observability/             metrics, tracing, logging setup through fastapicommon
+      observability/             metrics.py (workflow-side, Temporal's meter), app_metrics.py (activity-side, fastapicommon), setup and the ops server (IWD-12)
       operator/                  audited operator commands (§14.7)
     tests/
-      unit/ workflow/ replay/histories/ security/ integration/ contract/engine_api_v1.json fakes/fake_engine.py
-    real_engine/                 tests against the real engine and real stores (§17.1)
+      unit/ workflow/ replay/histories/ security/ integration/ contract/engine_api_snapshot.json [scripted/scripted_results.py: the scripted results LI-15 allows, decided 17 December 2026]
+    real_engine/                 tests against the real engine and the real stack (§17.1)
   Dockerfile                     one image
   deploy/helm/llm-ingestion-workers/   one chart; one Deployment per work queue (§16)
   docs/
-    lld/llm-lld-ingestion-workers.md
-    adr/  runbooks/
-  .github/workflows/             ci.yml, release.yml, engine-bump.yml, vuln-scan.yml
+    lld/llm-ingestion-workers-lld.md
+    adr/  runbooks/  module-map.md   ADRs for the engine port, the payload codec, workflow numbers as code and the named exceptions; one runbook file per RB-W id; the module map (purpose, assumptions, replay safety and security per module), as the Worker Pool keeps it
+  deploy/helm/.../templates/     deployment.yaml, monitoring.yaml (scrape targets and alerts), rbac-network.yaml
+  .github/workflows/             ci.yml, release.yml, engine-bump.yml, vuln-scan.yml, changelog-check.yml, validate-quality.yml, validate-test.yml, validate-dependencies.yml; .github/scripts/ as in `llm-ingestion`
   Makefile  VERSIONING.md  CHANGELOG.md  .claude/CLAUDE.md
 ```
 
@@ -271,12 +278,16 @@ The Worker Pool's rules, copied as is (PAT, WPL §3.3), with the engine's name c
 |---|---|
 | IWD-1 | `workflows/` imports only the standard library, `temporalio` and the plain types `llm_ingestion_workers.types`. Nothing that touches a database, S3, HTTP or the clock (WPL WD-1) |
 | IWD-2 | `activities/` imports `temporalio.activity`, the engine's **public** API (`ingestion.engine`) and the plain types. Never `ingestion.domain`, `ingestion.application`, `ingestion.infrastructure` or `ingestion.presentation` (WPL WD-2) |
-| IWD-3 | No SQL in this repository. No `asyncpg`, `boto3`, `qdrant_client` or raw HTTP client import. Every read and write goes through the engine (WPL WD-3). The one exception is the Temporal client used by `await_closed` (§8.5), which is Temporal's own SDK |
+| IWD-3 | No SQL and no database driver in this repository: no `asyncpg`, `psycopg`, `psycopg2`, `sqlalchemy`, `boto3`, `botocore`, `qdrant_client` or raw HTTP client import, and no `pgcommon` import either. Every database connection, setting and operation goes through the engine, which uses `pgcommon` only (the TL's rule of 16 December 2026; ING DEP-4; WPL WD-3). The one exception is the Temporal client used by `await_closed` (§8.5), which is Temporal's own SDK |
 | IWD-4 | The engine never imports this repository and has no `temporalio` dependency (WPL WD-4, ING DEP-6) |
-| IWD-5 | Logging, metrics and tracing through `fastapicommon` only. Never `import logging`, `prometheus_client` or `opentelemetry` directly (WPL WD-5) |
-| IWD-6 | Nothing logs, labels or traces content (ING SEC-1, INT-8) |
+| IWD-5 | Logging, metrics and tracing through `fastapicommon` only. Never `import logging`, `structlog`, `prometheus_client` or `opentelemetry`, and never `print` (the TL's rule of 16 December 2026; ING DEP-8; WPL WD-5) |
+| IWD-6 | Nothing logs, labels or traces content, and no log field, metric label or span attribute carries a tenant, tender, document or version id (ING SEC-1, INT-8). The one exception is the engine's `key_unwrap` audit line, which Platform requires (§13.5) |
 | IWD-7 | `temporalio.activity` and `temporalio.workflow` imports are confined to `activities/` and `workflows/` (WPL WD-7) |
 | IWD-8 | `ingestion.engine.bootstrap` is called once per process, in `worker.py`, to build pools and clients (ING §9.2) |
+| IWD-9 | Events, the outbox and message dedup go through `eventcommon`, in the engine only. This repository imports `eventcommon` nowhere and names no outbox or dedup table (ING DEP-9). The workers publish and consume no events (§10) |
+| IWD-10 | One metrics identity per process. `worker.py` initialises the `fastapicommon` metrics once, with this service's identity, **before** it calls `ingestion.engine.bootstrap.build`. The engine's bootstrap starts no metrics of its own (engine 0.2.0, `bootstrap.py`; only the API process of `llm-ingestion` does, in `serve.py`). `fastapicommon` 0.9 raises `MetricsIdentityMismatchError` when a second identity is set in one process; the Worker Pool fixed the same thing in its bootstrap tests (`test_worker_bootstrap.py` and `test_observability_platform.py` in `llm-retrieval-generation-workers`). **A second reason for the order:** since Ingestion Service pull request #3 (open, not merged) `build` also registers the engine's Tier 3 collector (`quarantine_total`) under whatever identity is active when it runs, and registers nothing if metrics are not initialised, so a wrong order loses that metric silently; the architecture test of §17.4 pins the order |
+| IWD-11 | **The engine behind a port, with one adapter** (the Worker Pool's ADR-0001). Activities depend on a `Protocol`, `EnginePort` (`activities/ports.py`), which names no database, S3 or Qdrant type. `activities/engine_api.py` is the **only** module that imports `ingestion.engine`; an architecture test fails the build if any other module imports `ingestion`. A second implementation of the port exists only as the scripted results LI-15 allows (§17.1a, decided 17 December 2026). This is the hexagonal boundary of the repository: it has no domain, application or infrastructure layers of its own, because it holds no business logic (IW-2); those layers are the engine's, in `llm-ingestion` |
+| IWD-12 | **Two named exceptions to "fastapicommon only"** (the Worker Pool's ADR-0006). (1) Temporal's own runtime telemetry (schedule-to-start, task failures, backlog) is served by the Temporal SDK on a second port (9464); `fastapicommon` cannot emit it. (2) Workflow code runs in Temporal's sandbox and may not import `fastapicommon` (IWD-1), so the metrics that can only be recorded inside a workflow use `workflow.metric_meter()` and are served on that same endpoint. Everything recorded from an activity or from the worker process is a `fastapicommon` collector and is served by the ops server's `/metrics` (§14.1) |
 
 ### 3.4 Process model
 
@@ -293,6 +304,7 @@ Parsing spawns child processes from inside the `parse` activity, through the eng
 
 - Python 3.15, with the same base image digest as `llm-ingestion`, because the worker imports the engine (ING OQ-14, WPL §3.5).
 - `temporalio` pinned in the range `llm-retrieval-generation-workers` uses (`>=1.37,<2`, `llm-retrieval-generation-workers` `generation/pyproject.toml`). No LangGraph.
+- The platform libraries are pinned as `llm-ingestion` pins them: `platform-fastapicommon` `>=0.9.0,<0.10` (the workers also list it, for logs, metrics and traces), and `pgcommon` `>=0.5.0,<0.6` and `eventcommon` `>=0.7.0,<0.8`, which arrive **through the engine** and are never imported here (IWD-3, IWD-9). The lock holds one version of each. A bump of any of them is an engine bump (§4.6).
 - The image is built from a locked `uv sync` with the base image pinned by digest (WPL §3.5).
 - The engine wheel brings the parser libraries chosen by the scorecard (ING §18.8). Native parser binaries (for example `pdfium`, OCR runtimes) come with the engine's dependencies; the workers' image adds no parser of its own (IWB-1).
 
@@ -311,19 +323,19 @@ ING §9.2 defines one engine function per activity. This table adds which worker
 |---|---|---|---|---|---|
 | `admit_version` **EA-4** | ingest | control | tenant, version id | `admitted` or `wait(seconds)` | ING ID-23, OQ-36 |
 | `version_state` **EA-3** | ingest, erase | control | tenant, version id | state, tombstone status, `hold_reason`, `role_version`, `collection_id` present | ING §4.3.1 |
-| `resolve_collection` | ingest | work | tenant, version id | placement written (P-1) | ING §7.2 |
-| `intake_checks` | ingest | work | tenant, version id | checks passed; S-02 written | ING §7.1.4 |
-| `parse` | ingest | work | tenant, version id, object version id | IR reference, page counts, `pages_needs_review` | ING §7.3 |
+| `resolve_collection` | ingest | work | tenant, version id | placement (collection id, physical collection, shard key, generation, `stored_now`), written once with `DocumentReceived` (P-1). It runs intake check 1, a string test, **before** the first R&G call (ING ID-40; **EA-11**). A tenant-level version asks C-I1 with the sentinel and is not held (ING §7.2) | ING §7.2, ID-40 |
+| `intake_checks` | ingest | work | tenant, version id | checks 2 to 8 passed (check 1 ran in `resolve_collection`); S-02 written | ING §7.1.4 |
+| `parse` | ingest | work | tenant, version id, object version id | IR reference, page counts, `pages_needs_review`; one `schedule_to_close` budget for all its attempts (§5.6) | ING §7.3, ID-39 |
 | `chunk` | ingest | work | tenant, version id, IR reference | chunk set reference, chunk count | ING §7.4 |
 | `enrich` | ingest | work | tenant, version id, chunk set reference, pinned profile version | enriched chunk set reference | ING §7.5 |
 | `embed_store` | ingest | work | tenant, version id, chunk set reference, generation | chunk count, point count, `indexed_notified`, `cancel_ids` **EA-7** | ING §7.6, §7.7 |
 | `record_hold`, `release_hold` **EA-2** | ingest, erase | control | tenant, version id, hold reason | hold recorded or released | ING §4.3.1 `hold_reason`, `held_since`, `hold_seconds` |
-| `quarantine_version` **EA-1** | ingest | control | tenant, version id, reason, cause, stage | cleanup done; S-03 or S-05 and `DocumentQuarantined` written | ING §7.8 |
+| `quarantine_version` **EA-1** | ingest | control | tenant, version id, reason, stage, cause | cleanup done; S-03 or S-05 and `DocumentQuarantined` written | ING §7.8 |
 | `supersede_after_cancel` **EA-7** | ingest | control | tenant, version id | partial data removed; S-07 written | ING §6.4 |
 | `prepare_reindex` | ingest | control | tenant, version id, request id | plan: keep the IR or re-parse | ING §9.2, §10.1 |
-| `erase_should_proceed` **EA-8** | erase | control | scope, target id | `proceed`, or `abandon` if the registry no longer says `purging` | ING §8.4, ID-26 |
+| `erase_should_proceed` **EA-8** | erase | control | scope, target id | `proceed`; `abandon` if the registry no longer says `purging`; for a tenant also IAM I-17 (ING ID-38): `404` with code `TENANT_NOT_FOUND` is `proceed`, `200` is `wait(seconds)` every time it is asked (wait out IAM's 600 s cache and ask again; the engine keeps no count, so it is the workflow that refuses after the second `wait`, §6.3), a timeout, `5xx`, `401` or `403` is `refuse(code)`: never purge, alert (§6.3) | ING §8.4, ID-26, ID-38 |
 | `list_open_work` **EA-5** | erase | control | scope, target id | `cancel_ids` (ingest, re-index, promotion), and for a tenant `wait_ids` (open document and tender erases, waited for and never cancelled; ING ID-33), from rows | ING §8.2 to §8.4 |
-| `read_placement` | erase | erase | scope | placement saved in the ledger; counts | ING §8.3 |
+| `read_placement` | erase | erase | scope | the placement (collection id, physical collection, shard key, generation, `purge_epoch`) saved in the ledger; counts. Activities pass the placement, never a scope token: each builds its own filter from it (ING ID-41) | ING §8.3, ID-41 |
 | `fence_and_hide` | erase | erase | scope | versions `purged`; points hidden | ING §8.2 steps 2, 3 |
 | `delete_points`, `delete_rows`, `delete_objects`, `delete_caches` | erase | erase | scope | counts deleted | ING §8.2 step 4, §8.5 |
 | `verify` | erase | erase | scope | per-store counts (must be zero) | ING §8.2 step 5 |
@@ -331,11 +343,28 @@ ING §9.2 defines one engine function per activity. This table adds which worker
 | `copy_pass`, `catch_up_pass` | ingest | work | migration id | counts copied and compared | ING §10.3 |
 | `report_result` | ingest | control | migration id | the C-I8 answer | ING §10.3 step 4 |
 | `promotion_state` **EA-10** | ingest | control | migration id | the `promotion_job` status, including whether C-I10 has been received | ING §4.3.3, §10.3 |
-| `source_delete` | ingest | work | migration id | source deleted and verified | ING §10.3 step 6 |
+| `source_delete` | **erase**, when promotion is built (ING ID-43: a filter delete of source points cannot run on an ingest pod, ID-32) | erase | migration id | source deleted and verified | ING §10.3 step 6, ID-43 |
 
 `cancel_workflows` in ING §9.2 is **not** an engine function here: cancelling a workflow needs Temporal, and the engine has none (D-2). It becomes a workflow command plus the workers' own activity `await_closed` (§8.5).
 
 Every loop over collections, generations, batches or pages runs **inside** the engine function, not in the workflow. A tenant erase over thousands of collections is therefore a few activities, not thousands, and no list of ids enters history (§5.7).
+
+### 4.2a What engine 0.2.0 provides today
+
+Read from `src/ingestion/engine/api_snapshot.json` in `llm-ingestion` (`ENGINE_API_VERSION` 0.2.0, `main` at `cc9108f`; no `engine-v*` tag yet). Six of the 28 functions of §4.2 are built: five on the control side and `resolve_collection`, which is a work activity (ING tracker A2.6 and A2.7). Each is tested on a real Postgres and a real Qdrant; A2.7 is only partly proven. Every function is `async`, takes the engine's context first (built once by `ingestion.engine.bootstrap.build(settings)`; a workflow never sees it) and then ids only:
+
+| Function (`ctx`, `tenant_id`, `version_id`, ...) | Returns (frozen dataclass) | Raises |
+|---|---|---|
+| `version_state` | `VersionState(document_version_id, state, tombstone, hold_reason, role_version, has_collection)` | `Gone` |
+| `resolve_collection(..., trace_id="")` | `CollectionPlacement(collection_id, physical_collection, shard_key, index_generation, stored_now)` | `Hold(reason)`, `Quarantine(reason, stage, cause)`, `Gone` |
+| `admit_version` | `Admitted(admitted, wait_s)` | `Gone` |
+| `record_hold(..., reason)` | `HoldRecorded(hold_reason, set, alert)`; `alert` is true for a code outside the closed list (ING §22.3) | `Gone` |
+| `release_hold` | `HoldReleased(released)` | `Gone` |
+| `quarantine_version(..., reason, stage, cause=None, klass=None, trace_id="")` | `Quarantined(reason, klass, stage, cause, failure_count, already)`; `already` marks a repeat of the same attempt | `Gone` |
+
+The engine's errors are `Hold`, `Quarantine`, `Cancelled` and `Gone`. The wrappers turn each result into the workers' one `Outcome` shape (§4.3, §4.4): `Admitted(admitted=False, wait_s)` becomes `Outcome(kind="wait", seconds)`, a `Hold` raised by `resolve_collection` becomes `Outcome(kind="hold", code)`, and so on. The dataclasses stay inside the activity; none of them enters a workflow or its history.
+
+**Not in 0.2.0:** the heartbeat and stop arguments of EA-9 (ING ID-42: they are in the signature of every long function from slice 2; adding them later moves `ENGINE_API_VERSION`), and everything after `resolve_collection` in the ingest order, every erase function and every promotion function. Pieces of the stages exist as `ingestion.application` and `ingestion.domain` code (the chunker, the store stage, the version and tender erase) but are not yet exposed through `ingestion.engine`.
 
 ### 4.3 The plain types
 
@@ -345,9 +374,9 @@ The workers' types live in `llm_ingestion_workers.types`, the one module workflo
 |---|---|---|
 | `IngestInput` | `tenant_id`, `document_version_id`, `attempt`, `trace_id`, `correlation_id` | Set by the starter from the verified envelope (ING §9.1: `tenant_id` mandatory) |
 | `ReindexInput` | `IngestInput` fields and `request_id` | `attempt` ≥ 1 |
-| `EraseInput` | `scope`, `target_id`, `tenant_id`, `ledger_id`, `trace_id` | `scope` is `document_version`, `tender` or `tenant` |
-| `PromotionInput` | `tenant_id`, `migration_id`, `trace_id` | |
-| `Outcome` | `kind` (`ok`, `hold`, `quarantine`, `gone`, `wait`), `code`, `stage`, small counts | The one shape every wrapper returns (§4.4) |
+| `EraseInput` | `scope`, `target_id`, `tenant_id`, `ledger_id`, `trace_id`, `not_before` | `scope` is `document_version`, `tender` or `tenant`. `not_before` is the end of the tenant soak as an epoch second, computed by the consumer (ING ID-26); zero for the other scopes. It is an input so the workflow stays deterministic (§6.3) |
+| `PromotionInput` | `tenant_id`, `migration_id`, `trace_id`, `deadline` | `deadline` is the report deadline as an epoch second, set by I-6 (§6.4) |
+| `Outcome` | `kind` (`ok`, `hold`, `quarantine`, `gone`, `wait`, `refuse`), `code`, `stage`, small counts, `seconds` for `wait` | The one shape every wrapper returns (§4.4). `refuse` is the engine declining to go on and saying why (IAM I-17 at a tenant purge, §6.3); it is not a failure and not a quarantine |
 | `Continuation` | `active_seconds`, `hold_started_at`, `stage` | Carried across continue-as-new (§5.7). Integers and codes only |
 
 A contract test compares these types with the engine's models at the pinned tag (IWB-4).
@@ -364,10 +393,12 @@ The engine raises its own typed errors (ING §9.2: `Hold`, `Quarantine`, `Cancel
 | `Cancelled` | Temporal `CancelledError` re-raised | none | The workflow was cancelled; it ends cancelled (§8.4) |
 | `Gone` **EA-6** (purged, superseded, tenant purged) | `Outcome(kind="gone", code=...)`; counted as `llm_ingestion_workers_gone_total` | none | End quietly: a metric, no page (principle 8) |
 | A transient error (`5xx`, timeout, throttle inside one call) that the engine surfaces as retryable | `ApplicationError(type="Transient", message=<fixed>)`, retryable | up to the activity's attempts (§5.6) | After the attempts: treated as `Hold("retries_exhausted")` (§8.1) |
-| Activity start-to-close or heartbeat timeout | Temporal `TimeoutError` | up to the activity's attempts | After the attempts: `quarantine_version` with the stage's timeout reason (§8.1, IWH-5) |
+| Activity start-to-close, schedule-to-close or heartbeat timeout | Temporal `TimeoutError` | up to the activity's attempts, and for `parse` no more than its one `schedule_to_close` budget (§5.6, ING ID-39) | After the attempts or the budget: `quarantine_version` with the stage's timeout reason (§8.1, IWH-5) |
+| `erase_should_proceed` answers `wait` | `Outcome(kind="wait", seconds)` | none | Sleep, ask again once; a second `wait` is treated as `refuse` (§6.3) |
+| `erase_should_proceed` answers `refuse` | `Outcome(kind="refuse", code)` | none | The tenant erase ends `refused`, never purges, and alerts (§6.3, ING ID-38) |
 | Any other exception | `ApplicationError(type="Unclassified", message=<fixed>)`, retryable | up to the attempts | Then `Hold("unclassified")` and an alert. ING §9.2: an unknown error class is a defect and ends as `Hold` with an alert |
 
-**Failure hygiene** (WPL WS-11). Every `ApplicationError` is raised with a fixed message, **no `details` and no exception chaining** (`raise ... from None`). Heartbeat details carry counts only. The failure converter encodes common attributes (§13.2).
+**Failure hygiene** (WPL WS-11). Every `ApplicationError` is raised with a fixed message, **no `details` and no exception chaining** (`raise ... from None`). Heartbeat details carry counts only. `_guard` maps any `code`, `stage` or `cause` outside the closed lists of ING §22.2 and §22.3 to `unclassified` before it enters an `Outcome`, a metric label, a history event or `record_hold` (IWB-9), and the unclassified-exception path logs the exception type only. The failure converter encodes common attributes (§13.2).
 
 ### 4.5 Rules at the boundary
 
@@ -375,40 +406,55 @@ The engine raises its own typed errors (ING §9.2: `Hold`, `Quarantine`, `Cancel
 |---|---|
 | IWB-1 | The workers import `ingestion.engine` and nothing else from `llm-ingestion`. An architecture test fails the build otherwise (WPL WB-1) |
 | IWB-2 | The engine's public API is versioned (`ENGINE_API_VERSION`, semantic). The workers pin an exact `engine-vX.Y.Z` tag (ING §9.2) |
-| IWB-3 | Engine changes are additive. A removed function stays until no open workflow can call it: at least the longest open workflow plus a margin, checked by visibility, not by a fixed number of days (WPL WB-3; IWV-4) |
-| IWB-4 | A contract test in **both** repositories compares the engine's public API with a recorded snapshot (`tests/contract/engine_api_v1.json`) and fails if the shape moves without a version change (ING CI-5, WPL WB-4) |
+| IWB-3 | Engine changes are additive. A removed function stays until no open workflow can call it: at least the longest open workflow plus a margin, checked by visibility, not by a fixed number of days (IWV-4). This **extends** WPL WB-3, which keeps a removed function for at least 60 days |
+| IWB-4 | A contract test in **both** repositories compares the engine's public API with a recorded snapshot and fails if the shape moves without a version change (ING CI-5, WPL WB-4). Here the workers' copy, `tests/contract/engine_api_snapshot.json`, is **byte-equal** to `src/ingestion/engine/api_snapshot.json` at the pinned tag, as the Worker Pool's contract file is to its tag (WPL rev 0.20); `engine-bump` copies it, and `llm-ingestion`'s `tests/unit/test_engine_contract.py` is the other half |
 | IWB-5 | No engine function returns document text, chunk text, a key or a vector **to the workflow**. A function may hold content in memory within its own call. An activity result and a workflow input never carry it (ING INT-8) |
 | IWB-6 | Every engine write re-checks the version's state inside its transaction (ING TRG-2, §7.7 step 4 fence). A write that finds the version gone returns `Gone` and writes nothing |
 | IWB-7 | Every engine function is idempotent for the same arguments (ING §13.2). The workers rely on it to retry |
-| IWB-8 | The engine receives a **heartbeat port** and a **stop token** from the wrapper, and never imports Temporal to get them (EA-9) |
+| IWB-8 | The engine receives a **heartbeat port** and a **stop token** from the wrapper, and never imports Temporal to get them (EA-9). They are in the signature of every long function from the first one built (ING ID-42), because adding them later moves `ENGINE_API_VERSION`. None of the six functions of engine 0.2.0 is long, so none has them yet |
+| IWB-9 | **Nothing the engine returns is trusted as a label or an id.** A code, stage or cause outside the closed lists of ING §22.2 and §22.3 becomes `unclassified` (and alerts) before it is used. The `cancel_ids`, `wait_ids` and migration ids that `embed_store` and `list_open_work` return are matched against `ingest:{uuid}:{int}`, `promotion:{uuid}` and `erase:{scope}:{uuid}` before a cancel or a wait uses them; one that does not match ends the step as a hold with an alert |
 
 ### 4.6 Distribution
 
-The engine ships in `llm-ingestion`'s wheel and is pinned by an annotated `engine-vX.Y.Z` tag over git, as `llm-retrieval-generation-workers` pins R&G's engine (`generation/pyproject.toml`: `retrieval-generation = { git = ..., tag = "engine-v1.6.0" }`; WPL H-8):
+The engine ships in `llm-ingestion`'s wheel and is pinned by an annotated `engine-vX.Y.Z` tag over git, as `llm-retrieval-generation-workers` pins R&G's engine (`generation/pyproject.toml`: `retrieval-generation = { git = ..., tag = "engine-v1.8.0" }`, an annotated tag; WPL H-8, rev 0.24):
 
 ```toml
 [tool.uv.sources]
-llm-ingestion = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-ingestion.git", tag = "engine-v0.1.0" }
+llm-ingestion = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-ingestion.git", tag = "engine-v0.2.0" }
 ```
 
-A scheduled job, `.github/workflows/engine-bump.yml`, opens a pull request when a new `engine-v*` tag appears in `llm-ingestion`, runs the contract test and the replay suite, and leaves the merge to a person (WPL §4.6). The Worker Pool's own `engine-bump.yml` names R&G's repository only and is not reused (PAT). The image's build id carries the engine tag (IWV-5). Who bumps the pin is the Ingestion owner (ING OQ-3). The Dockerfile fetches the private engine with a BuildKit secret, never baked into a layer, as `llm-retrieval-generation-workers`' Dockerfile does.
+No `engine-v*` tag exists yet. `ENGINE_API_VERSION` is 0.2.0 on `main` (`cc9108f`, pull request #2 merged), so the first tag, `engine-v0.2.0`, can be created once Ingestion Service pull request #3 is merged (IOQ-19: decided on 17 December 2026; the owner creates it, and it does not exist yet). That pull request adds `observer` to `EngineContext` and rewrites the snapshot while `ENGINE_API_VERSION` stays 0.2.0, which is allowed only because 0.2.0 was never tagged or consumed; a tag made before the merge would name a shape `main` no longer has; the example above is what the pin will be. Until a tag exists the workers pin nothing and slice 0 builds without an engine (§24).
+
+`.github/workflows/engine-bump.yml` opens a pull request when a new `engine-v*` tag appears in `llm-ingestion`, runs the contract test and the replay suite, and leaves the merge to a person (WPL §4.6). It starts **manual only**: the Worker Pool's own `engine-bump.yml` has its schedule off and has never run on one, so a schedule is added here only after one successful manual run. That file names R&G's repository only and is not reused (PAT). The image's build id carries the engine tag (IWV-5). Who bumps the pin is the Ingestion owner (ING OQ-3). The Dockerfile fetches the private engine with a BuildKit secret, never baked into a layer, as `llm-retrieval-generation-workers`' Dockerfile does.
 
 ### 4.7 Asks of the Ingestion engine
 
-ING rev 0.6 did not provide these; they are adopted in ING §9.2 (rev 0.10), whose rows carry the same ids. Each is needed by a workflow here. Until each exists, the workers build against a fake (`tests/fakes/fake_engine.py`) with the shape stated.
+ING rev 0.6 did not provide these; they are adopted in ING §9.2 (rev 0.10), whose rows carry the same ids. Each is needed by a workflow here. The **State** table below says which exist in engine 0.2.0; for the rest, the workers' tests use scripted activity results only where §17.1 allows it, and the real engine as each function lands.
 
 | # | Ask | Why | Blocks |
 |---|---|---|---|
-| EA-1 | `quarantine_version(tenant, version, reason, cause, stage)`: remove partial data, then S-03 or S-05 with the `quarantine` row and `DocumentQuarantined` in one transaction (ING §7.8). Idempotent: a version already quarantined for this attempt returns `ok` | A timeout or exhausted retries happens **outside** the engine call, so the workflow must ask for the quarantine. ING names "stage handler, sweep" as the writer of S-05 and has no function for it | Slice 2 |
+| EA-1 | `quarantine_version(tenant, version, reason, stage, cause)`: remove partial data, then S-03 or S-05 with the `quarantine` row and `DocumentQuarantined` in one transaction (ING §7.8). Idempotent: a version already quarantined for this attempt returns `ok` | A timeout or exhausted retries happens **outside** the engine call, so the workflow must ask for the quarantine. ING names "stage handler, sweep" as the writer of S-05 and has no function for it | Slice 2 |
 | EA-2 | `record_hold(tenant, version, reason)` sets `hold_reason` and `held_since` if not set; `release_hold(tenant, version)` clears them and adds the interval to `hold_seconds` (ING §4.3.1, J1) | J1 and I-2 read the hold from the row; only the workflow knows when it starts and ends | Slice 2 |
 | EA-3 | `version_state(tenant, version)`: state, tombstone status, `hold_reason`, `role_version` | Every wake reads the row (principle 3); a workflow ends quietly when the version is purged or superseded | Slice 1 |
 | EA-4 | `admit_version(tenant, version)`: `admitted`, or `wait(seconds)` with `hold_reason = admission` recorded, by ING ID-23's per-tenant limits and round-robin | ING ID-23 admits at intake; the mechanism is open (OQ-36). A workflow-side wait keeps the handover acknowledged and the row first | Slice 5 |
 | EA-5 | `list_open_work(scope, target)`: the deterministic workflow ids (`ingest:{dvid}:{attempt}`, `promotion:{migration_id}`) of every version and promotion in the scope that is not terminal (`cancel_ids`), and for a tenant the open `erase:*` ids of the tenant (`wait_ids`, never cancelled; adopted in ING §9.2, ID-33) | The erase must cancel them first (ING §8.2 step 1, §8.3 step 1, §8.4 step 1); the ids are derivable from rows | Slice 6 |
 | EA-6 | A typed `Gone` outcome, raised by any function when the version, tender or tenant is purged, superseded or under erase | Ends a workflow quietly instead of as a failure (principle 8) | Slice 1 |
 | EA-7 | `embed_store` returns `cancel_ids`: the workflow ids of lower versions that ING §6.4 says must be cancelled before they are marked superseded; then `supersede_after_cancel(tenant, version)` removes their partial data and writes S-07 | ING ST-4 makes supersede "cancel the workflow first and wait for its acknowledgement"; an engine call cannot cancel | Slice 5 |
-| EA-8 | `erase_should_proceed(scope, target)`: after the tenant soak, `proceed` if `tenant_registry` still says `purging`, else `abandon` | ING ID-26: the soak exists so a forged or replayed purge can be stopped. The workflow needs to read the decision after the wait | Slice 6 |
+| EA-8 | `erase_should_proceed(scope, target)`: after the tenant soak, `proceed` if `tenant_registry` still says `purging`, else `abandon`; for a tenant it also asks IAM I-17 and answers `proceed` on `404` with code `TENANT_NOT_FOUND`, `wait(seconds)` on a `200` (each time: it keeps no count, and the workflow refuses after the second `wait`), and `refuse(code)` on a timeout, `5xx`, `401` or `403` (ING ID-38) | ING ID-26: the soak exists so a forged or replayed purge can be stopped. The workflow needs to read the decision after the wait. ING ID-38 adds IAM's answer, so a tenant that still exists in IAM is never purged | Slice 6 |
 | EA-9 | Every long engine function takes a `heartbeat(counts)` callback and a `stop` token. `parse` checks `stop` at each page boundary and raises a retryable `Interrupted`; `embed_store` and the erase deletes check it per batch | The engine has no Temporal; the wrapper turns Temporal's heartbeat and cancellation into these two ports (IWB-8). ING §17.3: "a long parse ends at a page boundary with a retryable error and resumes from the OCR cache" | Slice 2 |
 | EA-10 | `promotion_state(migration)`: the `promotion_job` status, and whether I-7 (C-I10) has asked for the source delete | I-7 "always accepts" and starts the delete as a job (ING §5.3); with no signals here, the promotion workflow learns of it from the row (§6.4) | Slice 8 |
+| EA-11 | `resolve_collection` runs intake check 1 (the `object_key` prefix test, a pure string test) **first**, before it calls R&G; `intake_checks` then runs checks 2 to 8 (ING ID-40, decided by the owner) | C-I1 creates a collection row on a first call, so a key outside the tenant's area must be refused before any side effect in R&G's store. The workflow's order of activities does not change. Engine 0.2.0's `resolve_collection` does not do this yet | Slice 2 |
+
+**Deferred for launch: EA-12, `mark_purge_refused` (owner's decision, 17 December 2026).** It would have recorded a separate `tenant_registry` state, proposed name `purge_refused`, so that a tenant waiting out its soak (3 days by default, `tenant.purge_soak_days`, inside R&G's 7) and a tenant whose purge was refused (ING ID-38) could be told apart in the registry. It is dropped because the refused erase already pages (AL-8) and has a runbook (RB-W8), and the tenant stays refused either way; the reason is in the logs. It would also have needed a decision in the Ingestion Service LLD, a migration and a contract change. Revisit it only if operators report that they cannot tell a soak from a refusal; then it is an ING decision first and an engine ask after.
+
+**State in engine 0.2.0** (`api_snapshot.json`; §4.2a):
+
+| Ask | State |
+|---|---|
+| EA-1, EA-2, EA-3, EA-4, EA-6 | **Built**, tested on real Postgres and Qdrant. EA-4 applies the per-tenant cap of ING ID-23 (`admit.tenant_parsing_max`, 3) in the database and answers `wait` with a retry delay; a cross-tenant round-robin order and the scanned-pages cap are not built |
+| EA-5, EA-7, EA-8, EA-10 | Not built |
+| EA-9 | Not built; no function built so far is long (IWB-8) |
+| EA-11 | Not built; recorded here and to be added to ING's tracker |
 
 ---
 
@@ -416,14 +462,16 @@ ING rev 0.6 did not provide these; they are adopted in ING §9.2 (rev 0.10), who
 
 ### 5.1 Namespace and cluster
 
-The workflows run in the Temporal namespace **`llm-ingestion-<env>`** on the cluster the Workflow Engine team operates (HLD §5.7 names `llm-ingestion`; the environment form follows the Worker Pool's `llm-generation-<env>`, WPL PL-9). The cluster's deployment, storage, retention and visibility are the operator's. The workers are an infrastructure client only (HLD line 2288).
+The workflows run in the Temporal namespace **`llm-ingestion-<env>`** on the cluster the Workflow Engine team operates (HLD §5.7 names `llm-ingestion`; the environment form follows the Worker Pool's `llm-generation-<env>`, WPL PL-9). The cluster's deployment, storage, retention and visibility are the operator's. The workers are an infrastructure client only: HLD §5.7 (line 931) calls the Workflow Engine's cluster "an infrastructure dependency only", with no signal, event or API call between the LLM subsystem and the Workflow Engine's own workflows.
 
 | Item | What the Workflow team answered for the Worker Pool | What this service does |
 |---|---|---|
 | One namespace per domain and environment (WE-1, WE-2) | Yes; the pattern is the operator's | `TEMPORAL_NAMESPACE` is **required** outside local, dev and test; default form `llm-ingestion-<env>` (IOQ-1) |
 | mTLS (WE-3) | A client certificate and key from mounted files; the system trust store; no CA path, no API key | The same two settings (§15). One certificate for the Ingestion Service (starter) and one per worker deployment (pollers), so the authorizer can tell them apart (IOQ-2) |
-| Retention and search attributes (WE-4) | Per namespace, set by the operator | Retention 14 days after close (*design default*); search attributes `TenantId` (exists), `IngestKind`, `HoldReason` (IOQ-3) |
+| Retention and search attributes (WE-4) | Per namespace, set by the operator | Retention 14 days after close (*design default*, R&G's own proposal PL-8; WE-4 records no value); search attributes `TenantId` (exists), `IngestKind`, `HoldReason` (IOQ-3) |
 | Worker Versioning (WE-5) | On, with a deployment name and a build id; default *pinned* | Worker Deployments per work queue; workflows auto-upgrade (§5.5, D-5) |
+
+**Evidence read on 16 December 2026. It does not close IOQ-1, IOQ-2, IOQ-3 or IOQ-8.** The Workflow Execution Service's own LLD (`workflow-execution-service`, `docs/lld/execution_service.md`) takes the Temporal namespace as per environment and "provisioned externally" (`TEMPORAL_NAMESPACE`, required), and says that registering it and the mTLS for the connection are cluster-operator actions its chart does not perform. It registers its own search attributes (`TenantId`, `InstanceStatus`, `WorkflowVersionId`, `SubjectId`, `BusinessKey`; the Execution LLD's §3.6), so `TenantId` is the only one this service can rely on. It also calls mTLS to the frontend "conditional, not universal: required only if the shared Temporal cluster is configured to require it", while the Workflow team's written answer WE-3 says a client certificate and key from mounted files. **The two differ, and this document follows WE-3**, because that is the operator's answer to the Worker Pool and the other LLD records a peer service's assumptions. Which is right for the shared cluster is the cluster operator's to say (IOQ-2): the Workflow team's written reply puts the server version, retention, certificate issue, search-attribute registration and the exact name pattern with the operator, not with them.
 
 ### 5.2 Workflow types, names and ids
 
@@ -446,15 +494,15 @@ The workflows run in the Temporal namespace **`llm-ingestion-<env>`** on the clu
 
 | Queue | Kind | Polled by | Carries |
 |---|---|---|---|
-| `llm-ingestion` | work | `llm-ingestion-workers-ingest` | workflow tasks of ingest, re-index and promotion; `resolve_collection`, `intake_checks`, `parse`, `chunk`, `enrich`, `embed_store`, `copy_pass`, `catch_up_pass`, `source_delete` |
+| `llm-ingestion` | work | `llm-ingestion-workers-ingest` | workflow tasks of ingest, re-index and promotion; `resolve_collection`, `intake_checks`, `parse`, `chunk`, `enrich`, `embed_store`, `copy_pass`, `catch_up_pass` |
 | `llm-ingestion-control` | control | `llm-ingestion-workers-ingest` | `admit_version`, `version_state`, `record_hold`, `release_hold`, `quarantine_version`, `supersede_after_cancel`, `prepare_reindex`, `report_result`, `promotion_state`, `await_closed` |
-| `llm-ingestion-erase` | work | `llm-ingestion-workers-erase` | workflow tasks of erase; `read_placement`, `fence_and_hide`, `delete_*`, `verify`, `ledger_and_publish` |
+| `llm-ingestion-erase` | work | `llm-ingestion-workers-erase` | workflow tasks of erase; `read_placement`, `fence_and_hide`, `delete_*`, `verify`, `ledger_and_publish`; and, when promotion is built, `source_delete` (ING ID-43: the ingest role has no filter delete, ID-32) |
 | `llm-ingestion-erase-control` | control | `llm-ingestion-workers-erase` | `erase_should_proceed`, `list_open_work`, `version_state`, `record_hold`, `release_hold`, `await_closed` |
 
 | # | Rule |
 |---|---|
-| IWQ-1 | The starter chooses the work queue by workflow type: `EraseScopeWorkflow` on `llm-ingestion-erase`, every other type on `llm-ingestion` (ING §9.1, §16 `TEMPORAL_TASK_QUEUE_INGEST`, `TEMPORAL_TASK_QUEUE_ERASE`). One function in the engine, `task_queue_for(workflow_type)`, used by every start path including J2 and J8, so a restarted workflow lands where it started (WPL WQ-3) |
-| IWQ-2 | **Erasure never waits for parsing** (ING WK-9). No ingest, re-index or promotion activity is registered on the erase queues, and no erase activity on the ingest queues. A test asserts the registration lists (§17.4) |
+| IWQ-1 | The starter chooses the work queue by workflow type: `EraseScopeWorkflow` on `llm-ingestion-erase`, every other type on `llm-ingestion` (ING §9.1, §16 `TEMPORAL_TASK_QUEUE_INGEST`, `TEMPORAL_TASK_QUEUE_ERASE`). One function in the engine, `task_queue_for(workflow_type)`, used by every start path including J2 and J8, so a restarted workflow lands where it started (this **extends** WPL WQ-3, where `task_queue_for` is test-only and the API picks the queue). ING §16 says it is in the engine snapshot; **engine 0.2.0 does not have it yet** (§4.2a), and the starters do not exist either, since the service's queue consumers wait for Platform's queue |
+| IWQ-2 | **Erasure never waits for parsing** (ING WK-9). No ingest or re-index activity is registered on the erase queues, and the only promotion activity there is `source_delete` (ING ID-43; proposed here, built with promotion). No erase activity is registered on the ingest queues. A test asserts the registration lists (§17.4) |
 | IWQ-3 | Only workflows name a control queue, when they schedule a control activity. A starter never does (WPL §5.3) |
 | IWQ-4 | A control activity is short (≤ 300 s) and never parses, embeds or deletes in bulk, except `quarantine_version`'s cleanup of one version's partial data, which heartbeats |
 | IWQ-5 | **Tier queues later.** The HLD gives enterprise and strict tenants dedicated queues (HLD line 524). When Platform provisions them they are `llm-ingestion-enterprise` and `llm-ingestion-strict`, each one more Deployment of the same image (ING §9.1). Erasure keeps one queue for every tenant. Residency for inference is enforced at the Gateway (ING SEC-4), so a strict ingest queue is capacity isolation, not residency, until the HLD names regions (WPL WQ-8) |
@@ -476,22 +524,23 @@ The Worker Pool's rules, copied as is (WPL §5.4, PAT).
 
 ### 5.5 Versioning
 
-*LLD decision, LI-3, following WPL LW-12 and departing from the Workflow team's default (D-5).* Every workflow here can wait for a long time: a version held on `409 COLLECTION_FROZEN` or `tenant_collection_unresolved` has no end state until the cause clears (ING ST-2); a tenant erase soaks for three days (ING ID-26); a promotion can run for 18 hours (ING §10.3 step 7). Pinned workflows would keep every old build alive for that long. All four workflows therefore **auto-upgrade** onto the newest build at their next task, which is safe only with patch markers and a replay gate.
+*LLD decision, LI-3, following WPL LW-12 and departing from the Workflow team's default (D-5).* Every workflow here can wait for a long time: a version held on `409 COLLECTION_FROZEN` has no end state until the cause clears (ING ST-2; the hold `tenant_collection_unresolved` is no longer raised, ING §22.3); a tenant erase soaks for three days (ING ID-26); a promotion can run for 18 hours (ING §10.3 step 7). Pinned workflows would keep every old build alive for that long. All four workflows therefore **auto-upgrade** onto the newest build at their next task, which is safe only with patch markers and a replay gate.
 
 | # | Rule |
 |---|---|
 | IWV-1 | Any change to the order or number of commands in a workflow uses `workflow.patched("id")`, so old histories replay unchanged (WPL WV-1) |
-| IWV-2 | Workflow, activity and search-attribute names are never changed. A new behaviour is a new name (WPL WV-2) |
+| IWV-2 | Workflow, activity and search-attribute names are never changed. A new behaviour is a new name (WPL WV-2, **extended** here to search-attribute names) |
 | IWV-3 | A replay test runs in CI over recorded histories of every shipped workflow version, including a held version, a version held across a continue-as-new, a tenant erase in its soak and a promotion in catch-up (ING WK-8, CI-8; §17.2). A change that breaks replay fails the build |
 | IWV-4 | A patch is removed only when Temporal visibility shows **no open workflow started before the build that introduced it**. A fixed number of days is not enough, because exempt holds have no bound. `make patch-audit` runs the visibility query and is part of the release checklist |
-| IWV-5 | Each work queue is one **Worker Deployment**, named for its deployment (`llm-ingestion-workers-ingest`, `llm-ingestion-workers-erase`). The build id is the image tag, which carries the engine tag (WPL WV-5) |
+| IWV-5 | Each work queue is one **Worker Deployment**, named for its deployment (`llm-ingestion-workers-ingest`, `llm-ingestion-workers-erase`). The build id is the image tag, which carries the engine tag. This **extends** WPL WV-5, where the deployment is named for its queue; here it is named for the Kubernetes deployment, which is not a queue name |
 | IWV-6 | Activities are not versioned by Temporal: an activity runs on whichever build polls it. An engine change that alters an activity's contract is a new activity name (IWV-2) |
+| IWV-7 | **No patch moves a destructive command ahead of its gate or removes the gate.** A delete, a fence or a ledger write stays after the IAM check and the cancel-and-await of §6.3 and §8.5. The replay set holds a tenant erase before its gate, in its soak and past it. `EraseScopeWorkflow` keeps auto-upgrade (LI-3) under this rule |
 
 If the cluster does not support Worker Deployments (WPL PL-6 open), the fallback is build-id sets with the same markers and replay gate (WPL §17.4).
 
 ### 5.6 Timeouts, heartbeats and retries
 
-*Design defaults*, set against ING §13.3 and §16 and tuned at the first integration run (ING CFG-1). Parse values wait for the OCR benchmark (ING OQ-5, L19). Every activity is scheduled with cancellation type `TRY_CANCEL` (WPL §5.6).
+*Design defaults*, set against ING §13.3 and §16 and tuned at the first integration run (ING CFG-1). Parse values wait for the OCR benchmark (ING OQ-5, L19). The work activities of the ingest, re-index and promotion workflows (`resolve_collection`, `intake_checks`, `parse`, `chunk`, `enrich`, `embed_store`, `copy_pass`, `catch_up_pass`) are scheduled with cancellation type `WAIT_CANCELLATION_COMPLETED` (IWA-11, LI-19): a workflow that an erase cancels is reported closed only after its running activity has returned. The control and erase activities use `TRY_CANCEL`, as the Worker Pool does for all of its activities (WPL §5.6): they are short, or they are the canceller's own.
 
 | Activity | Queue | Start-to-close | Heartbeat timeout | Attempts | Backoff | Never retried |
 |---|---|---|---|---|---|---|
@@ -502,11 +551,12 @@ If the cluster does not support Worker Deployments (WPL PL-6 open), the fallback
 | `await_closed` | control | `cancel.ack_timeout_s` + 30 s = 90 s | 15 s | 1 (the workflow retries, §8.5) | n/a | n/a |
 | `resolve_collection` | work | 60 s | none | 3 | 1 s doubling, cap 30 s, full jitter (ING §13.3) | none |
 | `intake_checks` | work | 300 s | 30 s | 3 | as above | none |
-| `parse` | work | `PARSE_START_TO_CLOSE_SECONDS`, 7,200 s *design default*, *to be measured* (ING OQ-5) | 60 s, beaten every 20 s by a background task (IWA-3) | 3 | as above | none |
+| `parse` | work | `PARSE_START_TO_CLOSE_SECONDS`, 7,200 s per attempt, *design default*, *to be measured* (ING OQ-5); and **one** `PARSE_SCHEDULE_TO_CLOSE_SECONDS` for all attempts together, **9,000 s, a design default decided on 17 December 2026** (IWA-10, LI-16) | 60 s, beaten every 20 s by a background task (IWA-3) | 3, within the budget | as above | none |
 | `chunk` | work | 900 s | 60 s | 3 | as above | none |
 | `enrich` | work | 300 s | 60 s | 3 | as above | none |
 | `embed_store` | work | 3,600 s | 60 s (after each batch, and by the background task) | 3 | as above | none |
-| `copy_pass`, `catch_up_pass`, `source_delete` | work | 14,400 s | 60 s | 3 | as above | none |
+| `copy_pass`, `catch_up_pass` | work | 14,400 s | 60 s | 3 | as above | none |
+| `source_delete` (erase queue, when promotion is built; ING ID-43) | erase | 14,400 s | 60 s | 3 | as above | none |
 | `read_placement`, `ledger_and_publish` | erase | 120 s | none | 3 | as above | none |
 | `fence_and_hide`, `delete_points`, `delete_rows`, `delete_objects`, `verify` | erase | 1,800 s | 30 s | 3 | as above | none |
 | `delete_caches` | erase | 300 s | 30 s | 3 | as above | none |
@@ -514,10 +564,12 @@ If the cluster does not support Worker Deployments (WPL PL-6 open), the fallback
 | # | Rule |
 |---|---|
 | IWA-1 | Activity attempts are few: work activities at most 3, control-queue state writes 5 with a 10 s cap (ING §13.3, ID-35). Long outages are covered by the **workflow's hold loop**, not by activity retries (ING WK-2, EM-6) |
-| IWA-2 | A heartbeat carries counts only (pages done, batches done), never ids of content and never text (WPL WA-16) |
+| IWA-2 | A heartbeat carries counts only (pages done, batches done), never ids of content and never text. This **extends** WPL WA-16, which allows "identifiers and counts"; here the ids of content are forbidden too |
 | IWA-3 | **The heartbeat does not depend on the call.** A long activity runs a background task that heartbeats every third of its heartbeat timeout for the life of the activity, so a single slow OCR page or embed batch never misses a beat (ING §7.3 Heartbeat, WK-3; WPL WA-14) |
 | IWA-4 | A heartbeat that reports a cancellation, or a worker shutdown, sets the engine's `stop` token (EA-9). The engine stops at the next page or batch boundary |
 | IWA-5 | An engine transaction rolls back cleanly on `CancelledError` and returns its connection to the pool (WPL WA-15) |
+| IWA-10 | **One budget for `parse`** (ING ID-39, decided by the owner). Three attempts of 7,200 s are 21,600 s, above the 14,400 s workflow bound (`workflow.bound_s`), so `parse` is scheduled with one `schedule_to_close_timeout` that covers all its attempts, set below the bound. **9,000 s is the design default** (LI-16, decided 17 December 2026): the bound minus the other stages at their start-to-close ceilings (intake 300 s, chunk 900 s, enrich 300 s, embed and store 3,600 s, 5,100 s together) leaves 9,300 s, rounded down. It is a design default until the OCR benchmark gives real figures (ING OQ-5, OQ-29; IOQ-11), and the service refuses to start with `parse.schedule_to_close_s` at or above its bound, so the two must move together (IWH-9). When the budget fires, no further attempt starts and the step ends as the timeout quarantine `parse_timeout` / `stage_timeout` (IWH-5). **Caution from ING ID-39:** `schedule_to_close` also counts the time a task waits in the queue, while the workflow bound counts active time only; with one slot per pod, a long queue could use up the budget before a parse starts. IWAL-2 (schedule-to-start) is how that is seen first, and a measured figure replaces the default |
+| IWA-11 | **Waiting for cancellation.** An activity of a workflow that another workflow may cancel is scheduled with `WAIT_CANCELLATION_COMPLETED`. With `TRY_CANCEL` a cancelled workflow closes at once while its activity attempt keeps running on the pod until its next heartbeat (up to 20 s, or 60 s if the worker is dead), and `await_closed` would release an erase while an `embed_store` is still upserting. A tender or tenant erase runs no fence (ING ID-33), so nothing else would stop that late write. The cost is that a cancel takes as long as the activity's next heartbeat; a healthy activity returns within one heartbeat interval (IWC-7) |
 
 ### 5.7 History bounds
 
@@ -557,7 +609,7 @@ run(input, cont = none):
         if r.kind == quarantine        -> end ("quarantined")          # the engine wrote S-03 or S-05
         if r.kind == gone              -> end quietly ("gone")
         if clock.active > WORKFLOW_ACTIVE_BOUND_SECONDS
-                                       -> control quarantine_version(parse_timeout, workflow_timeout, step); end
+                                       -> control quarantine_version(bound_reason(step), step, cause=bound_cause(step)); end   # IWH-6
         stage = next(step)
 
     for wid in r.cancel_ids:                               # EA-7: lower versions that never reached indexed
@@ -568,7 +620,8 @@ run(input, cont = none):
 
 Notes:
 
-- **`resolve_collection` and `intake_checks` run only while the state is `received`.** `intake_checks` writes S-02. A held tenant-level version stays in `resolve_collection`'s hold loop with `tenant_collection_unresolved`, exempt from the liveness bound (ING §7.2, ST-2).
+- **`resolve_collection` and `intake_checks` run only while the state is `received`.** `intake_checks` writes S-02. `resolve_collection` begins with intake check 1, the `object_key` prefix test, so a key outside the tenant's area is refused before any call to R&G (ING ID-40, EA-11); the workflow's order does not change.
+- **A tenant-level version is not held.** It has no `tender_id`; `resolve_collection` asks C-I1 with the tenant-wide sentinel and R&G returns the tenant's own collection, so the version goes through the same steps as any other (ING §7.2, tested against R&G's real service). The hold `tenant_collection_unresolved` is no longer raised; a row already held with it is treated as an exempt hold until it clears (§8.2).
 - **`embed_store` runs steps 1 to 11 of ING §7.7** in one activity, vectors in memory (ING OQ-20). A version that cannot be visible ends with no `DocumentIndexed`; that is the engine's decision (ING §7.7 step 9).
 - **A held version keeps the stage it was in.** A hold never moves a version backwards (ING ST-3).
 - **The workflow writes no state itself.** Each state change is the engine's, inside an activity.
@@ -596,14 +649,15 @@ A role correction never starts this workflow (ING ST-6, §10.2). A live `indexed
 
 ```text
 run(input):
+    if workflow_id != "erase:" + scope + ":" + target_id -> end ("refused"), alert    # IWE-2: the id is the input
     if scope == tenant:
         run_erase(read_placement)                         # C-I2 per collection, saved in the ledger BEFORE the soak (ING §8.4)
         sleep_until(input.not_before)                     # the soak: tenant.purge_soak_days (ING ID-26), computed by the consumer
-        if control erase_should_proceed(scope, target) == abandon
-                                       -> end ("abandoned"), alert       # EA-8: the registry no longer says purging
+    gate()                                                # EA-8, for every scope (IWE-1)
 
     passes_clean = 0
     loop:                                                  # one pass for a document; a quiescence loop for a tenant (ING §8.4 step 1)
+        gate()                                             # again before every destructive pass (IWE-3)
         w = control list_open_work(scope, target)          # EA-5: cancel_ids, and for a tenant wait_ids (open erases)
         for wid in w.cancel_ids: cancel_and_await(wid)     # §8.5; nothing is erased before every id is closed (ING §8.2 step 1)
         for wid in w.wait_ids: await_closed([wid])         # an erase is waited for, never cancelled (ING ID-33)
@@ -625,15 +679,31 @@ run(input):
 
     run_erase(ledger_and_publish)                          # ledger complete; DocumentPurged per collection (document scope only)
     end ("erased")
+
+gate():
+    d = control erase_should_proceed(scope, target)        # EA-8: the ledger intent or tombstone, the registry, IAM I-17 for a tenant (ING ID-38)
+    if d is wait:                                          # IAM answered 200: its 600 s cache must expire first
+        sleep(d.seconds); d = control erase_should_proceed(scope, target)
+        if d is wait                   -> d = refuse       # a second 200: the tenant still exists in IAM
+    if d is not proceed:                                   # fail closed: abandon, refuse, hold, gone, error or any unknown kind
+        end ("abandoned" | "refused" | "held"), alert      # nothing is deleted; a tenant stays refused (ING ID-38)
 ```
 
+| # | Rule |
+|---|---|
+| IWE-1 | **Every erase scope asks the engine before it deletes** (`erase_should_proceed`, EA-8). For a document version or a tender, `proceed` means an open ledger intent or tombstone exists for exactly this tenant, scope and target, and the ledger entry's tenant is the input's tenant. For a tenant it also means the registry still says `purging` and IAM has answered `404` with `TENANT_NOT_FOUND`. Anything that is not `proceed` ends the workflow without a delete: the gate fails closed on `abandon`, `refuse`, `hold`, `gone`, an error and any kind it does not know |
+| IWE-2 | The workflow's own id must equal `erase:{scope}:{target_id}` of its input. An id that differs ends the workflow `refused`. Who may start a workflow is the cluster's rule (IOQ-2), so the workflow does not rely on it |
+| IWE-3 | `erase_should_proceed` is asked again before every destructive pass of the quiescence loop, so a tenant that is reinstated, or an intent that is closed, mid-loop stops the deletes at the next pass. The call is idempotent and cheap |
+
 `run_erase` is the hold loop of §8.1 with one difference: **an erase never quarantines** (ING §9.2, INT-9). Exhausted attempts and holds wait and retry for as long as it takes; AL-8 pages when a document erase is older than its bound or a tenant erase reaches day 5 (ING §15.5). A tender erase also records the C-I6 intent inside `ledger_and_publish` (ING §8.3 step 5).
+
+**The IAM check (ING ID-38; confirmed by the owner on 17 December 2026, IOQ-15).** After the soak the engine asks IAM I-17 (`plan-context`) with the system identity IAM admits for the erase worker. `404` with code `TENANT_NOT_FOUND` (the tenant is gone) proceeds; a `404` with another code is a refusal. `200` means IAM still knows the tenant: wait out IAM's 600 s cache and ask once more. Still `200`, a timeout, `5xx`, `401` or `403` is `refuse`: the workflow ends `refused`, deletes nothing and alerts, and the tenant stays refused by the registry. Nothing restarts a refused erase by itself: J8 replays the ledger only after a restore (ING §13.4). A redelivered purge event or an operator's restart through the Ingestion Service starts `erase:tenant:{id}` again, which the id policy allows (§5.2, ING ID-34), and AL-8 pages on day 5 of R&G's 7-day soak (ING §8.4 step 6). A timeout or `5xx` refuses at once, with no retry (decided 17 December 2026, IOQ-15, LI-17).
 
 | Scope | Passes | Publishes | Source |
 |---|---|---|---|
 | `document_version` | one, then the second verify | `DocumentPurged` per collection the version was in, none if it never had one | ING §8.2 |
 | `tender` | one, then the second verify | nothing (E-1) | ING §8.3 |
-| `tenant` | until two consecutive clean passes, after the soak; reference collections excluded by the engine | nothing; `tenant_registry` set to `purged` | ING §8.4 |
+| `tenant` | until two consecutive clean passes, after the soak and the IAM check; reference collections excluded by the engine | nothing; `tenant_registry` set to `purged` | ING §8.4, ID-38 |
 
 ### 6.4 `PromotionCopyWorkflow` (*out of launch*, ING D-7: the Lead's answer, unless R&G confirms it is needed)
 
@@ -652,11 +722,13 @@ run(input):
     wait for source delete:                                # C-I10 arrives on I-7, which marks the job row; the row is the truth
         every PROMOTION_POLL_SECONDS: if control promotion_state(migration) == source_delete_requested -> break   # EA-10
         if waited > PROMOTION_SOURCE_DELETE_WAIT_SECONDS -> end ("cutover_no_delete"), alert       # the source is kept, never deleted blind
-    run_step(source_delete)                                # compares per-version counts, deletes only if all match (ING §10.3 step 6)
+    run_step(source_delete)                                # on the erase queue (ING ID-43); compares per-version counts, deletes only if all match (ING §10.3 step 6)
     end ("source_deleted")
 ```
 
 The deadline is `promotion.report_deadline_s` (64,800 s, below R&G's 86,400 s, ING §16), passed in the input by I-6 so the workflow stays deterministic. A purge of the tender cancels this workflow first (ING §8.3 step 1, §6.3 here).
+
+**Status.** R&G confirmed in writing on 15 December 2026 that C-I7, C-I8 and C-I10 are not needed at launch (R&G LLD rev 2.202 onward, §13.5 and OQ-41, "deferred with promotion"; at launch only C-I1's `tender_restricted` input and R&G's `TenderRestricted` consumer still run). So this workflow is designed and **not built** until the Lead asks for promotion (ING D-7, ID-43). It stays in the document so that its names are fixed before any history exists (IWV-2).
 
 ### 6.5 One document, end to end
 
@@ -665,7 +737,7 @@ stateDiagram-v2
     [*] --> Admit: start ingest:{dvid}:0
     Admit --> Admit: wait (admission)
     Admit --> Resolve
-    Resolve --> Resolve: hold (frozen, 5xx, no tenant route)
+    Resolve --> Resolve: hold (frozen, 5xx)
     Resolve --> Intake
     Intake --> Intake: hold (key service, S3)
     Intake --> Parse: S-02 by the engine
@@ -736,7 +808,7 @@ The engine owns what each function does (ING §9.2). The workers own the wrapper
 | Cancellation | A cancelled heartbeat sets `stop`; the engine finishes the current page, aborts any upload of a half-written IR and raises `Cancelled` (ING WK-4) |
 | Shutdown | On `SIGTERM` the worker sets `stop` on the running parse; the engine ends at the next page boundary with a retryable `Interrupted`; the attempt resumes on another pod from the OCR cache (ING §17.3). The grace period is `WORKER_SHUTDOWN_GRACE_SECONDS` (§12.4) |
 | Integrity | Nothing derived from the bytes is committed before the size and SHA-256 check at the end of the stream (ING §7.3 Integrity gate). A mismatch returns `quarantine` |
-| Timeout | Start-to-close `PARSE_START_TO_CLOSE_SECONDS`; three attempts; then `quarantine_version(parse_timeout, stage_timeout)` (IWH-5) |
+| Timeout | Start-to-close `PARSE_START_TO_CLOSE_SECONDS` per attempt, three attempts, all inside one `PARSE_SCHEDULE_TO_CLOSE_SECONDS` budget (IWA-10); then `quarantine_version(parse_timeout, parse, cause=stage_timeout)` (IWH-5) |
 | Result | The IR reference (an S3 key under `ingestion/{document_version_id}/ir/`, which is an id, not content), page counts and `pages_needs_review` |
 
 ---
@@ -753,14 +825,14 @@ run_step(step):
     loop:
         r = work step(...)
             on ActivityError after attempts:
-                if timeout -> return control quarantine_version(timeout_reason(step), stage_timeout, step)   # IWH-5
+                if timeout -> return control quarantine_version(timeout_reason(step), step, cause=stage_timeout)   # IWH-5
                 r = Outcome(hold, "retries_exhausted")                                                  # IWH-2
         if r.kind != hold:
             if n > 0: control release_hold(version)
             return r
         if n == 0: control record_hold(version, r.code); hold_started = now
         if not exempt(r.code) and now - hold_started > HOLD_LIVENESS_BOUND_SECONDS:
-            return control quarantine_version(liveness_reason(step), hold_timeout, step)                 # IWH-3
+            return control quarantine_version(liveness_reason(step), step, cause=liveness_cause(step))   # IWH-3
         sleep(full_jitter(n))                                                                            # IWH-1
         if continue_as_new_suggested(): continue_as_new(input, Continuation(clock, hold_started, step))
         s = control version_state(version); if s is gone -> return gone                                  # the row is the truth
@@ -772,9 +844,9 @@ run_step(step):
 | IWH-1 | **Full jitter.** The wait is a random value between 0 and `min(HOLD_BACKOFF_CAP_SECONDS, HOLD_BACKOFF_BASE_SECONDS × 2^n)`, drawn with `workflow.random()`, so held workflows do not retry together after a recovery (ING §13.3 (1)). Base 30 s, cap 3,600 s (ING `hold.backoff_cap_s`), *design defaults* |
 | IWH-2 | Exhausted activity attempts on a transient error become `Hold("retries_exhausted")`, never a quarantine at once (ING §13.3: "the hold timer, not the activity, covers longer outages") |
 | IWH-3 | A non-exempt hold open longer than `HOLD_LIVENESS_BOUND_SECONDS` (86,400 s, ING `hold.liveness_bound_s`) is quarantined by the workflow with cause `hold_timeout`; for `embed_store` the reason is `embed_failure` or `store_failure` with cause `retry_exhausted` by the hold's code (ING §22.2). ING J1 remains the backstop for a lost or hung workflow |
-| IWH-4 | **Exempt holds** (`collection_frozen`, `tenant_collection_unresolved`) never reach the liveness bound and alert instead (ING ST-2, AL-2). **Admission waits** are neither a hold for the liveness bound nor active time (ING ST-2, ID-23) |
+| IWH-4 | **Exempt holds** (`collection_frozen`, `key_access_denied`, and `tenant_collection_unresolved` on a row that already carries it, which is no longer raised, ING §22.3) never reach the liveness bound and alert instead (ING ST-2, AL-2). **Admission waits** are neither a hold for the liveness bound nor active time (ING ST-2, ID-23) |
 | IWH-5 | A step whose activity times out on every attempt is quarantined with the stage's timeout: `parse_timeout` / `stage_timeout` for `parse`; `stage_failure` / `stage_timeout` otherwise (ING §22.2). A timeout is not a hold: the dependency answered nothing for longer than the step may take |
-| IWH-6 | **The workflow bound** (`WORKFLOW_ACTIVE_BOUND_SECONDS`, 14,400 s, ING `workflow.bound_s`) counts active time only: time since start minus holds and admission waits (ING J1). Past it the workflow quarantines `parse_timeout` / `workflow_timeout` |
+| IWH-6 | **The workflow bound** (`WORKFLOW_ACTIVE_BOUND_SECONDS`, 14,400 s, ING `workflow.bound_s`) counts active time only: time since start minus holds and admission waits (ING J1). Past it the workflow quarantines with a triple the engine's registry accepts at the step it is in: `parse_timeout` / `workflow_timeout` at `parse`, and `stage_failure` / `stage_timeout` at any other step. **Checked by running the engine's `classify`:** `parse_timeout` with `workflow_timeout` at stage `embed`, `store` or `chunk` is not in the registry (ING §22.2 allows it at `parse` only), so it would be stored as `stage_failure` / `unclassified` and alert. ING J1 names no reason or stage for the same bound; whether ING §22.2 should allow `workflow_timeout` at every stage is IOQ-26 |
 | IWH-7 | The dependency pause and the global hold budget (ING §13.3 (2), (3)) live in the engine: a paused dependency answers `Hold("dependency_paused")` at once without calling out. The workflow treats it like any hold |
 | IWH-8 | Every wake re-reads the row (EA-3). A version purged, superseded or erased while held ends the workflow quietly |
 | IWH-9 | The numbers in IWH-1, IWH-3 and IWH-6 are code constants in `tuning.py` (IWT-3) and **must equal** the Ingestion Service's settings of the same meaning, because J1 applies the service's values. A contract test reads both (§17.4) |
@@ -784,17 +856,18 @@ run_step(step):
 | Hold code (from the engine) | Exempt from the liveness bound | Typical stage | Alert |
 |---|---|---|---|
 | `collection_frozen` | yes | `resolve_collection` | AL-2 after a long hold |
-| `tenant_collection_unresolved` | yes | `resolve_collection` | AL-2 at once (ING §7.2) |
+| `tenant_collection_unresolved` | yes | none: **no longer raised** (ING §22.3, §7.2); a row already held with it is treated as exempt until it clears | AL-2 at once |
 | `admission` | yes (ING ID-23) | before the first stage | none |
 | `rg_unavailable`, `scope_store_unavailable` | no | `resolve_collection`, `embed_store` | AL-2 |
-| `key_service_unavailable`, `source_throttled` | no | `intake_checks`, `parse` | AL-2 |
+| `key_service_unavailable`, `source_throttled` | no | `intake_checks`, `parse` | AL-2. A refused credential is not this hold but `key_access_denied`, below. The key-service client already classifies a `401` or `403` as `UnwrapUnavailable("access_denied")`, never as a bad document, and marks it not retryable inside one call. **No stage consumes that outcome yet** (`intake_checks` is not built), so the mapping to a hold is this document's position, in line with ING §7.1.4 ("a key service outage is a hold, never a quarantine"). A refused credential is the exempt hold `key_access_denied` (IOQ-16, decided 17 December 2026), so a Platform kill-switch (PEL §10.1) never quarantines a document as `hold_timeout` |
+| `key_access_denied` | yes | `intake_checks`, `parse` | AL-2 at once. **Decided 17 December 2026 (IOQ-16):** the key service refused the credential (a Platform kill-switch, a policy edit, an expired entitlement). The document waits and alerts, is never quarantined as `hold_timeout`, and resumes when access returns or an operator releases it. Platform's library says `access_denied` is park and alert, never redeliver. The 17th code of the closed list; ING §22.3 is amended in the same change. **Built so far:** the hold code, its exemption and its unit test, in Ingestion Service pull request #3 (open, not merged). **Not built:** the stage that records it (`intake_checks` does not exist) |
 | `ocr_unavailable`, `gateway_quota`, `residency_capacity` | no | `parse`, `embed_store` | AL-2 (ING EM-6) |
 | `profile_unavailable` | no | `intake_checks`, `enrich` | AL-2 |
 | `qdrant_unavailable`, `database_unavailable` | no | `embed_store` | AL-2 |
 | `dependency_paused` | no | any | AL-2 |
 | `retries_exhausted`, `unclassified` | no | any | `unclassified` alerts at once (ING §9.2) |
 
-The list is closed and lives in ING §22.3 (ID-36); `source_throttled` is distinct from the quarantine cause `source_unavailable`. A code the workers do not know is treated as non-exempt and alerts (`hold_unknown_code`).
+The list is closed and lives in ING §22.3 (ID-36), which holds 17 codes since 17 December 2026 (`key_access_denied`: the code is in Ingestion Service pull request #3, open; the stage that records it is not built); `source_throttled` is distinct from the quarantine cause `source_unavailable`. A code the workers do not know is treated as non-exempt and alerts (`hold_unknown_code`).
 
 ### 8.3 Admission waits
 
@@ -830,8 +903,8 @@ cancel_and_await(wid):
 |---|---|
 | IWC-5 | `await_closed` is the workers' own activity. It uses the worker's Temporal client to `describe` each workflow id and returns when every one is closed or the timeout passes. It is the only code in this repository that calls the Temporal client from an activity (IWD-3) |
 | IWC-6 | **Nothing is erased, fenced or superseded before every id is closed.** An erase or a supersession waits as long as it takes; the AL-6 metric is emitted at the first timeout and AL-6 pages when the cumulative wait for the acknowledgement passes 10 minutes (ING AL-6, ID-35) |
-| IWC-7 | `CANCEL_ACK_TIMEOUT_SECONDS` is 60 (ING `cancel.ack_timeout_s`). A healthy activity acknowledges within one heartbeat interval (20 s). A dead worker's activity is closed by its heartbeat timeout (60 s), after which the workflow processes the cancel |
-| IWC-8 | A workflow id that does not exist is closed. A cancel never starts a workflow |
+| IWC-7 | `CANCEL_ACK_TIMEOUT_SECONDS` is 60 (ING `cancel.ack_timeout_s`). A healthy activity acknowledges within one heartbeat interval (20 s). A dead worker's activity is closed by its heartbeat timeout (60 s), after which the workflow processes the cancel (this needs `WAIT_CANCELLATION_COMPLETED`, IWA-11) |
+| IWC-8 | A workflow id that does not exist (an RPC `NOT_FOUND`) is closed; so is a closed status. Any other `describe` error (permission denied, unavailable, a wrong namespace) is raised and is never read as closed, so the erase keeps waiting (§8.5). A cancel never starts a workflow |
 | IWC-9 | An erase that is itself cancelled (an operator) ends without fencing; the purge consumer's ledger intent stays open and AL-8 pages, so a cancelled erase is never silent |
 
 ### 8.6 The row is the truth
@@ -843,9 +916,9 @@ Every workflow reads the version's or the job's row before it acts after a wait,
 
 ### 9.1 The database role
 
-The engine runs inside the worker pods as **`ing_activity`**, the activity-scoped role of ING §4.1 (HLD line 807, as R&G uses `rag_activity`). It has no `BYPASSRLS` (ING ID-12) and binds the tenant inside each transaction (ING RLS-1). The workers hold the connection string and nothing else.
+The engine runs inside the worker pods as **`ing_activity`**, the activity-scoped role of ING §4.1 (HLD §5.4a, line 827: "under its own database role"; R&G's workers use `rag_activity` in the same way). It has no `BYPASSRLS` (ING ID-12) and binds the tenant inside each transaction (ING RLS-1). The workers hold the connection string and nothing else.
 
-*LLD decision, LI-6 (proposed).* **One login per deployment**, both members of `ing_activity`: `ing_activity_ingest` and `ing_activity_erase`. A login per deployment lets Platform rotate, audit and revoke each on its own and lets a later grant split narrow the erase login to deletes and the ingest login to writes (IOQ-4). Both connect through PgBouncer in transaction mode; the engine's start-up probe refuses to start on a session-wide tenant setting (ING RLS-3).
+*LLD decision, LI-6 (decided by the owner on 17 December 2026; Platform to confirm).* **One login per deployment**, both members of `ing_activity`: `ing_activity_ingest` and `ing_activity_erase`. A login per deployment lets Platform rotate, audit and revoke each on its own and lets a later grant split narrow the erase login to deletes and the ingest login to writes (IOQ-4). Both connect through PgBouncer in transaction mode; the engine's start-up probe refuses to start on a session-wide tenant setting (ING RLS-3).
 
 ### 9.2 Transactions
 
@@ -856,14 +929,15 @@ Every transaction is the engine's (ING §4.4, §7.7, §8). The workers never ope
 | Store | Ingest worker | Erase worker | Through |
 |---|---|---|---|
 | Postgres `llm_corpus`, schema `ingestion` | read, write (rows hidden, then committed; ING §7.7) | read, delete, fence (ING §8) | engine, `ing_activity_*` |
-| Qdrant | upsert, set payload, count, **delete by explicit point id inside a version that has not completed its store** (ING WK-10, ID-32) | delete (by filter and scope token), count | engine, vendored `corpusscope` (ING §3.1) |
+| Qdrant | upsert, set payload, count, **delete by explicit point id inside a version that has not completed its store** (ING WK-10, ID-32) | delete (by filter, built from the saved placement), count | engine, vendored `corpusscope` (ING §3.1). Activities pass the placement, never a scope token; each builds its own filter (ING ID-41) |
 | S3 source objects (Tender's) | **read by version** | none | engine; IRSA (§13.5) |
 | S3 `{tenant_id}/ingestion/` (IR, OCR cache) | read, write | list versions, delete every version and marker | engine; IRSA |
 | S3 ledger bucket (Object Lock) | none | write | engine; IRSA (ING §8.6) |
 | Valkey `{tenant_id}:` keys | read, write (profile cache, parse-lane flags, dependency pause) | delete (caches) | engine |
-| Key service (transit unwrap) | **unwrap** | **none** | engine (ING §14.3) |
+| Key service (OpenBao transit, **decrypt only**) | **unwrap**: `POST transit/decrypt/<key>` with the binding as context: today Tender's encoding of the envelope's tenant, the table `document_version` and the key row id (the last segment of `object_key`), later Platform's `pe1:<tenant>:<table>:<row>` (§13.5, IOQ-21, IOQ-23); the key name is an engine setting (§13.5) | **none** | engine, plain `httpx` (ING DEP-2; PEL's rule that a key-service call carries no identity headers); the Platform Python library replaces the client later |
 | Model Gateway (`embed`, OCR) | call | none | engine |
-| R&G internal routes | C-I1, C-I2, C-I4, C-I6, C-I8 | C-I2, C-I6 | engine |
+| R&G internal routes | C-I1, C-I2 (the store's status read), C-I4; C-I8 later, with promotion | C-I2, C-I6 | engine (ING §17.2, §7.7) |
+| IAM I-17 (`plan-context`) | none | tenant purge only, after the soak (ING ID-38) | engine; IAM admits the erase ServiceAccount and pod label |
 | Domain Profile Service | read pinned profile | none | engine |
 | Temporal | poll; cancel via workflow command; `describe` (`await_closed`) | the same | Temporal SDK |
 
@@ -877,10 +951,11 @@ The workers publish **no events of their own** and consume none.
 
 | What | Where it happens |
 |---|---|
-| `DocumentReceived`, `DocumentQuarantined`, `DocumentSuperseded`, `DocumentIndexed`, `DocumentPurged` | Written by the engine into the outbox, in the transaction of the state change (ING INT-1, §11.3), inside an activity running here |
+| `DocumentReceived`, `DocumentQuarantined`, `DocumentSuperseded`, `DocumentIndexed`, `DocumentPurged` | Written by the engine into the outbox (through `eventcommon`, IWD-9), in the transaction of the state change (ING INT-1, §11.3), inside an activity running here |
+| `DocumentVisibilityChanged` (the sixth event, which replaces the C-I6 call once R&G's consumer runs) | Written in the transaction of any change of visibility. The hide, restore and role-change paths run in the Ingestion Service (ING §6.5); a step run here writes it only when it changes a version's visibility |
 | Publishing to SNS | The Ingestion Service's outbox relay, in its own process (ING §17.2). The worker pods run no relay |
 | Consuming Tender and IAM events | The Ingestion Service (ING §11.4) |
-| Browser or progress events | None (ING ID-17; Worker Pool LLD I-2) |
+| Browser or progress events | None (ING ID-17). The Worker Pool answered its I-2 on 15 December 2026 (WPL rev 0.24): the Workflow Stream Gateway's routing file lists no Ingestion section, so none of our events would reach a browser |
 
 A workflow outcome is therefore never an event. An operator learns it from Temporal visibility; Tender learns it from the event the engine wrote.
 
@@ -908,7 +983,7 @@ A workflow outcome is therefore never an event. An operator learns it from Tempo
 | erase | `llm-ingestion-erase` | 20 | 16 |
 | erase | `llm-ingestion-erase-control` | 8 | n/a |
 
-A promotion's `copy_pass` takes an ingest slot for its duration. Promotions are rare (a tender restricted after documents exist) and are *out of launch* (ING D-7, unless R&G confirms they are needed); if one is running during a burst it costs one of ten slots. Moving promotion to its own queue is a later choice (IOQ-6).
+A promotion's `copy_pass` takes an ingest slot for its duration. Promotions are rare (a tender restricted after documents exist) and are *out of launch* (ING D-7, unless R&G confirms they are needed); if one is running during a burst it costs one of ten slots. R&G confirmed in writing that promotion is not needed at launch (§6.4), so a queue of its own for it is deferred with promotion (IOQ-6, closed).
 
 ### 11.3 Capacity
 
@@ -942,6 +1017,10 @@ The workers add no capacity of their own: the OCR fleet behind the Gateway is th
 | Gateway quota or residency refusal | `Hold`; the workflow waits (ING EM-6) |
 | R&G answers `409 COLLECTION_FROZEN` | Exempt hold; alert after a long hold (ING §7.2) |
 | Key service down | `Hold`; never quarantine (ING §13.5) |
+| Key service refuses the credential (a Platform kill-switch, an expired entitlement, a policy edit) | The client classifies `401` and `403` as `access_denied`, not as a bad document; the stage that maps it is not built. **Decided 17 December 2026 (IOQ-16):** `Hold("key_access_denied")`, an exempt hold of its own: in-flight documents wait and alert at once, are never quarantined as `hold_timeout`, and resume when access returns or an operator releases them. Not built |
+| IAM does not answer `404` at a tenant purge | The tenant erase ends `refused`, deletes nothing and alerts (§6.3, ING ID-38) |
+| `parse` uses its whole `schedule_to_close` budget | No further attempt starts; `quarantine_version(parse_timeout, parse, cause=stage_timeout)` (IWA-10, IWH-5) |
+| A database restore (`DR_MODE`) while workflows are open | See §16.7: both worker deployments are stopped for the restore, the erase deployment returns first for the ledger replay and the ingest deployment after it; Temporal keeps every open workflow and the activities retry afterwards |
 | Postgres down | Every activity fails transiently, then `Hold("retries_exhausted")`; workflows wait; nothing is quarantined before the liveness bound |
 | Temporal down | Workers cannot poll; running activities finish but cannot report; Temporal retries them on recovery. The Ingestion Service cannot start workflows and does not acknowledge its messages; J2 starts them later (ING §13.5) |
 | A purge arrives during a parse | The erase cancels and waits (§8.5); the parse stops at a page boundary; the erase fences and deletes |
@@ -987,9 +1066,11 @@ On `SIGTERM` a worker stops polling both of its queues, sets `stop` on every run
 | IWS-5 | Workflow input, activity results, heartbeat details, search attributes and failure messages carry ids, counts and codes only (ING INT-8, SEC-1) |
 | IWS-6 | **Failure hygiene.** Every `ApplicationError` is raised with a fixed message, no `details` and no chaining (WPL WS-11, §4.4) |
 | IWS-7 | **Failure converter** with `encode_common_attributes=True`, so any message and stack trace the SDK writes is encoded (WPL WS-12) |
-| IWS-8 | **Payload codec**: AES-256-GCM, key id as associated data, key from a mounted file, `KeyProvider` port (WPL ADR-0002, copied as is per PAT). A codec server behind single sign-on lets an operator read a history without the key leaving the platform. Custody of the key is Platform's (IOQ-5) |
-| IWS-9 | **Canary test.** A canary string is planted in a fixture document's bytes, in its parsed text and in a raised engine error, and every recorded history, heartbeat detail, log line and span is scanned for it. The build fails if it appears. PAT: "Ingestion's histories carry more sensitive content than R&G's", so the scan covers document bytes and parsed text, not only prompts |
+| IWS-8 | **Payload codec**: AES-256-GCM, key id as associated data, key from a mounted file, `KeyProvider` port (WPL ADR-0002, copied per PAT). **The codec server is not copied:** the Worker Pool's ADR says it is "not built". A codec server behind single sign-on would let an operator read a history without the key leaving the platform; it is a request to Platform, not something this repository builds (IOQ-5). Custody of the key is Platform's |
+| IWS-9 | **Canary test.** A canary string is planted in a fixture document's bytes, in its parsed text, in a data key returned by the key service and in a raised engine error, and every recorded history, heartbeat detail, log line and span is scanned for it. The build fails if it appears. PAT: "Ingestion's histories carry more sensitive content than R&G's", so the scan covers document bytes and parsed text, not only prompts. A UUID planted in the workflow input is scanned for in logs, spans and metric labels in the same way (IWD-6) |
 | IWS-10 | Replay histories are recorded in CI, never on a developer machine, or their paths are scrubbed (PAT: one of the Worker Pool's histories leaked a local path) |
+| IWS-11 | The codec encrypts payloads only. Workflow ids (`ingest:{dvid}:n`, `erase:{scope}:{id}`) and the search attributes `TenantId`, `HoldReason` and `IngestKind` are visible to anyone who can read the namespace. They hold ids and closed codes, never content; an operator command builds a visibility query only from a code of the closed hold list or a canonical UUID (§14.7) |
+| IWS-12 | **A pod holds only its own role's credentials.** The chart gives each role its own Temporal certificate secret and its own payload-codec key (the key id is associated data). The worker refuses to start if `WORKER_ROLE=erase` and `KEY_SERVICE_TOKEN` or `KEY_SERVICE_BASE_URL` is set, or if `WORKER_ROLE=ingest` and `IAM_BASE_URL` or `LEDGER_BUCKET` is set. `test_chart` fails if a role mounts the other's secret. Temporal's authorizer works per namespace, so it cannot stop an ingest certificate from polling an erase queue: IWQ-2 and these credentials are the only guard |
 
 ### 13.3 Hosting the parser sandbox
 
@@ -1021,16 +1102,24 @@ Whether a stronger boundary (gVisor or a micro-VM runtime class) is needed is de
 |---|---|---|
 | ServiceAccount | `llm-ingestion-workers-ingest` | `llm-ingestion-workers-erase` |
 | S3 | `GetObject`, `GetObjectVersion` on Tender's source keys (`tenants/*`, read by version); `GetObject`, `PutObject` on `*/ingestion/*` | `ListBucketVersions`, `DeleteObject`, `DeleteObjectVersion` on `*/ingestion/*`; `PutObject` on the ledger bucket (Object Lock) |
-| KMS / key service | transit **unwrap** of Tender's data keys, context = envelope tenant (ING §14.3) | none |
+| Key service | OpenBao transit **decrypt only**, context = the binding of tenant, table `document_version` and key row id (ING §14.3; Tender's encoding today, Platform's `pe1:` after adoption, IOQ-23). Platform's design (PEL, PE-OQ-11): one explicit path `transit/decrypt/tender-document-<tenant>` per tenant with Ingestion turned on, never a wildcard, nothing on the erasure or sealing keys; access is added on enablement and removed on disablement or `TenantMembershipsPurged`, reconciled every 15 minutes, and a kill-switch runbook removes all of it in under 5 minutes | none |
 | Database | `ing_activity_ingest` | `ing_activity_erase` |
-| Egress | Temporal, PgBouncer, Valkey, Qdrant, S3, the key service, the Gateway, R&G, the Domain Profile Service | Temporal, PgBouncer, Valkey, Qdrant, S3, R&G |
+| Egress | Temporal, PgBouncer, Valkey, Qdrant, S3, the key service, the Gateway, R&G (C-I1, C-I2, C-I4), the Domain Profile Service | Temporal, PgBouncer, Valkey, Qdrant, S3, R&G (C-I2, C-I6), **IAM** (I-17) |
 | Ingress | `/health`, `/ready`, `/metrics` scraping only | the same |
 
-All values are Platform's to provision (ING OQ-2, OQ-9); the names here are the request. Admission of these ServiceAccounts by R&G's internal routes and the Domain Profile Service follows ING OQ-16.
+All values are Platform's to provision (ING OQ-2, OQ-9); the names here are the request. Admission of these ServiceAccounts by R&G's internal routes, IAM and the Domain Profile Service is by ServiceAccount **and** pod label, never by namespace alone (ING ID-37, §17.2; IAM's PR #84 names `llm-ingestion-workers` and `llm-ingestion-workers-erase` as proposals until Platform confirms; ING OQ-16).
+
+**Key service, in detail.**
+
+- **The key name is open between two teams.** Platform's LLD grants `tender-document-<tenant>` (a key per purpose: documents), while Tender's reply of 15 December 2026 (B1) wraps with `tender-erasure-<tenant>`. The engine has the name as a setting, `KEY_SERVICE_KEY_NAME` (its default is Tender's `tender-erasure-{tenant_id}`; production sets it once the two agree). **Checked 17 December 2026 on the local OpenBao:** Tender's test key, restored under `tender-document-<tenant>`, unwraps all three known-answer objects exactly as under `tender-erasure-<tenant>`, and a wrapped key given another object's row context is refused; so only the name differs, and the engine needs nothing but the setting; what Tender still has to change is IOQ-23, so this document is unaffected, but production access cannot start until Platform and Tender agree. Platform decided on 15 December (PE-D-8) that Ingestion gets decrypt-only on the document key and none on `tender-erasure-*`, so Tender has to wrap document objects under the document key (ING `docs/open-items/platform.md`, P5 and its "What Platform decided").
+- **Production decrypt access waits for Platform Security's eight criteria (PE-OQ-11)**, among them an entitlement-removal test (`403` within 15 minutes), the audit trail below and the kill-switch runbook. Entitlement here means the tenant has Ingestion turned on; the source of that fact for Ingestion is not named by Platform (ING `docs/open-items/platform.md`, review finding 7). Ingestion consumes only Tender's queue and IAM's purge queue today, so it would need a new subscription and a tenant state.
+- **One audit line per decrypt (PE-OQ-19).** The engine writes a `key_unwrap` line (tenant, document version, key row id, purpose, key version, outcome, correlation id; never key material or a token) through `fastapicommon` in the ingest pod. The erase pod never unwraps, so it writes none.
+- **The daily archive and digest (PE-OQ-19) have no process yet.** Platform says "Ingestion writes, once a day, per tenant, an archive of that day's `key_unwrap` lines and a digest to the Object Lock bucket", retention 3, 5 or 7 years by plan (7 if unknown). It does not say which process. The position here is that it is **not a workflow and not in the workers**: it reads the central log or an audit table, must run when Temporal is down, and needs no engine function. A service sweep (J9, proposed) is the natural home; ING decides (IOQ-14).
+- **The client.** Platform's Python library `platform-encryption-py` now exists (checked 17 December 2026: a public repository, version `0.1.0rc1`, no release tag, release gates pending, IOQ-22). It is synchronous, so the engine calls it with `asyncio.to_thread`. It takes only the document key (`Purpose.DOCUMENTS`; a call for the erasure key raises before any network call), logs in with a Kubernetes-auth role and a fresh service-account JWT, and splits batches above 128 items. `envelope.unwrap` needs the binding (tenant, purpose, table, row) and the wrapped key from the authenticated event; `envelope.Reader` verifies size, part count and SHA-256 before it releases the last part. Its errors are routed by `errors.retryable()`: true only for `engine_unavailable` and `timeout`; `access_denied` is park and alert (IOQ-16). The engine's key client is plain `httpx` today, by Platform's rule that a key-service call carries no identity headers; the library replaces it behind the engine's `KeyService` port once it is tagged (IOQ-22). The binding's row is the key row id of `object_key`: the original's for a duplicate (IOQ-21, closed on Platform's LLD §4.4, §4.6 and §8.4).
 
 ### 13.6 Supply chain
 
-The image is built from the locked set with the base pinned by digest, scanned (Trivy, `pip-audit`), signed and published with a software bill of materials, with the same required CI checks as the org ruleset (`Validate / Test`, `Build image (cache)`, `Trivy CVE scan`, `Smoke tests`; PAT). The engine wheel brings the parser libraries; the licence check of ING §7.3 (no AGPL or restricted weights until Legal clears them) runs on the workers' lockfile too, because the image is what ships them.
+The image is built from the locked set with the base pinned by digest, scanned (Trivy, `pip-audit`), signed and published with a software bill of materials, with the six checks the `protect-main-branch` ruleset requires on this repository (`Build image (cache)`, `Trivy CVE scan`, `Smoke tests`, `Validate / Quality / quality`, `PR summary`, `Validate / Test / test`) and one approving review with code-owner review. PAT listed four; R&G corrected it after checking its own repository's ruleset. A seventh job, `Validate / Dependencies` (OWASP Dependency-Check, as in `llm-ingestion`), runs but is not yet a required check. Every GitHub Action is pinned by commit SHA, `uv.lock` records the engine's git revision, and CI runs `--locked` and checks that the pinned tag peels to that revision (an annotated tag can be moved). The engine wheel brings the parser libraries; the licence check of ING §7.3 (no AGPL or restricted weights until Legal clears them) runs on the workers' lockfile too, because the image is what ships them.
 
 ---
 
@@ -1043,11 +1132,11 @@ Names are `llm_ingestion_workers_<metric>`, the service's own prefix (PAT: never
 | Metric | Type | Labels | Feeds |
 |---|---|---|---|
 | `activity_duration_seconds` | histogram | `activity`, `outcome` | stage duration by stage (ING §15.2) |
-| `activity_outcomes_total` | counter | `activity`, `kind` (`ok`, `hold`, `quarantine`, `gone`, `error`), `code` | AL-3 |
+| `activity_outcomes_total` | counter | `activity`, `kind` (`ok`, `hold`, `quarantine`, `gone`, `wait`, `refuse`, `error`), `code` | AL-3 |
 | `hold_waits_total` | counter | `code`, `stage` | AL-2 |
 | `hold_wait_seconds` | histogram | `code` | AL-2 |
 | `admission_waits_total` | counter | none | ID-23 queue-wait SLI |
-| `workflow_ends_total` | counter | `workflow`, `end` (`indexed`, `quarantined`, `gone`, `cancelled`, `erased`, `abandoned`, `failed`) | SLI 2 |
+| `workflow_ends_total` | counter | `workflow`, `end` (`indexed`, `quarantined`, `gone`, `cancelled`, `erased`, `abandoned`, `refused`, `failed`) | SLI 2 |
 | `cancel_ack_seconds` | histogram | `workflow` | AL-6 |
 | `cancel_ack_timeouts_total` | counter | `workflow` | AL-6 |
 | `gone_total` | counter | `workflow` | principle 8 |
@@ -1055,23 +1144,31 @@ Names are `llm_ingestion_workers_<metric>`, the service's own prefix (PAT: never
 | `continue_as_new_total` | counter | `workflow` | §5.7 |
 | `erase_passes_total` | counter | `scope`, `clean` | AL-8 |
 | `slots_in_use` | gauge | `queue` | §16.3 |
-| `engine_info` | gauge (1) | `engine_version`, `build_id` | rollout |
+| `engine_info` | gauge (1) | `engine_version` | rollout |
+
+**Tiers under the Enterprise Platform Observability Standard (checked on 17 December 2026 against the registry inside `platform-fastapicommon` 0.9.x, 136 entries).** All 14 metrics above are **Tier 3** (`<domain>_<service>_<metric>`, here `llm_ingestion_workers_*`). *Tier 1 (`platform_*`):* the workers register none themselves; the ops server's HTTP and build series come from `fastapicommon`, and the registry has no entry for an activity, a workflow, a hold, admission, a cancellation, parse pages, continue-as-new, an erase pass, a slot or an engine version. Two near names do not apply: `platform_retry_total` counts library retries, while an activity retry is Temporal's own telemetry (`temporal_*`), and `platform_message_processing_duration_seconds` is for event consumers, and an activity is not a message. `engine_info` carries the engine's version, which `platform_build_info` (the emitting service's own version) does not, so it stays Tier 3. **Checked, not assumed:** every row of the table was run through the registry's own `check_custom` under the identity `llm` / `llm-ingestion-workers`; 13 pass, and the first draft of `engine_info` was **refused** because its label `build_id` ends in `_id`, which the registry prohibits as unbounded. The label is removed: the build id is the image tag (IWV-5) and Temporal's Worker Versioning already shows it per deployment, so a metric label would add nothing. *Tier 2 (`llm_*`):* none is created here; one candidate, `activity_duration_seconds`, is IOQ-25 and needs the registry owners. *Never:* a name that carries a service name in a shared metric, a counter without `_total`, a histogram without `_seconds`, or a label outside the closed list of §14.2. The prefix is the embedding process's identity: the engine's own metric (`quarantine_total`, Ingestion Service LLD §15.2) registers as `llm_ingestion_workers_quarantine_total` in these workers, because the Ingestion Service's API process never builds the engine.
+
+**How the central labels reach both endpoints.** `fastapicommon` adds `domain`, `service` and `environment` to the ops server's series by itself. It cannot reach the Temporal runtime, so the process builds the runtime with the same three values as `global_tags` (one function reads them for both endpoints, as `observability/setup.py` does in `llm-retrieval-generation-workers`); the metrics lint then checks that the labels are on every series of both scrapes, the SDK's own included. A workflow-side instrument may use only the labels of the closed list in §14.2: the code, not yet written, must raise on any other label name, as `_attrs` does in the R&G Workers.
+
+**Where each metric is recorded (IWD-12).** *Workflow-side*, on `workflow.metric_meter()` and served on the Temporal runtime endpoint: `hold_waits_total`, `hold_wait_seconds`, `admission_waits_total`, `workflow_ends_total`, `cancel_ack_seconds`, `cancel_ack_timeouts_total`, `gone_total`, `continue_as_new_total`, `erase_passes_total`. *Activity- and process-side*, as `fastapicommon` collectors served by the ops server's `/metrics`: `activity_duration_seconds`, `activity_outcomes_total`, `parse_pages_total`, `slots_in_use`, `engine_info`.
+
+**Scrape targets.** The pod therefore has two endpoints: the ops server (`/metrics`, port 8080) and the Temporal runtime (9464). The Worker Pool's chart exposes both as named ports and one PodMonitor with two endpoints (its option A; the alternatives are to relay one endpoint through the other, or to push with OTLP). This document follows option A. Whether Platform scrapes or takes OTLP is theirs to say (IOQ-20).
 
 ### 14.2 Label rules
 
-ING §15.3 applies as is: no tenant, tender, document or version id in any label; labels only from closed lists (`activity`, `kind`, `code`, `stage`, `workflow`, `end`, `queue`, `lane`, `scope`); content is never a label. `make metrics-lint` and ING CI-6 enforce it.
+ING §15.3's rule applies as is (the list of allowed labels below is this document's own): no tenant, tender, document or version id in any label; labels only from the closed list of this table (`activity`, `outcome`, `kind`, `code`, `stage`, `workflow`, `end`, `queue`, `lane`, `scope`, `clean`, `engine_version`, and `reason` and `class` on the engine's own `quarantine_total`; adding one is a change to this document and passes `check_custom` first); content is never a label. `make metrics-lint` and ING CI-6 enforce it: the platform's `fastapicommon-metricslint check`, then `check --strict --allow-proposed-owner platform-gincommon` (strict about what the workers emit, not about the library's own proposals), run over **both** real scrapes (the ops server and the Temporal runtime), with the central labels `domain`, `service` and `environment` required on every series. `temporal_*` (the SDK's own telemetry) is not an exempt prefix in the registry, so the test pins it as the one named finding (IWD-12) and fails on anything else. The inventory of the registry the workers are pinned to is generated by `make metrics-inventory`, not written by hand.
 
 ### 14.3 Tracing
 
-An interceptor starts a span per workflow task and per activity, with the `trace_id` and `correlation_id` from the input as the parent (ING §15.4), and propagates them to the engine's outbound calls. A span holds ids and codes only.
+An interceptor starts a span per workflow task and per activity, with the `trace_id` and `correlation_id` from the input as the parent (ING §15.4), and propagates them to the engine's outbound calls. A span holds the `trace_id` and codes only, never a tenant, tender, document or version id.
 
 ### 14.4 Logs
 
-Structured JSON through `fastapicommon`, carrying `trace_id`, `tenant_id`, `document_version_id`, `workflow_id`, `activity` and the outcome code. Never content (ING SEC-1).
+Structured JSON through `fastapicommon`, carrying `trace_id`, `correlation_id`, the activity name and the outcome code. Never content, and never a tenant, tender, document, version or workflow id (ING SEC-1): Temporal's own UI finds a workflow by its id, and the `trace_id` ties a log line to it. The one line that names ids is the engine's `key_unwrap` audit line.
 
 ### 14.5 Alerts
 
-The workers' metrics feed ING's alerts AL-1, AL-2, AL-3, AL-6 and AL-8 (ING §15.5). The workers add five of their own (*design defaults*, set at the first integration run).
+The workers' metrics feed ING's alerts AL-1, AL-2, AL-3, AL-6 and AL-8 (ING §15.5, whose ids and meanings are unchanged in rev 0.13). The workers add six of their own (*design defaults*, set at the first integration run).
 
 | # | Alert | Fires when | Severity | Runbook |
 |---|---|---|---|---|
@@ -1080,6 +1177,7 @@ The workers' metrics feed ING's alerts AL-1, AL-2, AL-3, AL-6 and AL-8 (ING §15
 | IWAL-3 | Certificate expiring | a Temporal client certificate expires in under 7 days | Ticket; Page under 24 hours | RB-W4 |
 | IWAL-4 | Worker not polling | a deployment has no poller on a queue for 5 minutes | Page | RB-W3 |
 | IWAL-5 | Parse memory | ingest pods OOM-killed more than 3 times in an hour | Ticket | RB-W6 |
+| IWAL-6 | Tenant erase refused | any `workflow_ends_total{workflow="erase", end="refused"}`: IAM did not answer `404` after the soak (ING ID-38) | Ticket; Page when the tenant purge passes day 5 (AL-8) | RB-W8 |
 
 ### 14.6 Service-level objectives
 
@@ -1087,7 +1185,7 @@ The workers carry ING's SLIs (ING §15.1: 1a born-digital time, 1b scanned time 
 
 ### 14.7 Runbooks and operator tooling
 
-Runbooks: ING RB-1 to RB-9 apply. The workers add, copying the Worker Pool's set (`llm-retrieval-generation-workers` `docs/runbooks/`): RB-W1 non-determinism after a deploy, RB-W2 worker rollout and rollback, RB-W3 stuck queue, RB-W4 expiring certificate, RB-W5 lost workflow (restart through J2), RB-W6 parse memory.
+Runbooks: ING RB-1 to RB-9 apply. The workers add, following the Worker Pool's topics (`llm-retrieval-generation-workers` `docs/runbooks/`; its runbooks are plain files with no ids, so the ids RB-W1 to RB-W10 are this document's own): RB-W1 non-determinism after a deploy, RB-W2 worker rollout and rollback, RB-W3 stuck queue, RB-W4 expiring certificate, RB-W5 lost workflow (restart through J2), RB-W6 parse memory, RB-W7 database restore (stop both deployments, bring the erase deployment up first for the ledger replay and the ingest deployment after it, §16.7), RB-W8 a refused tenant erase (check IAM, then start the erase again, §6.3), RB-W9 payload codec key rotation, RB-W10 a dependency outage (database, Qdrant, Gateway, key service: what holds and what to check). The Worker Pool keeps further runbooks (a disaster-recovery drill, a lost workflow, a purge during a run) that map onto RB-W7, RB-W5 and §8.5 here.
 
 Operator commands (`operator/`, audited, each writes an audit record with ids only, ING SEC-17):
 
@@ -1123,7 +1221,7 @@ Settings are read once at start by `pydantic-settings`, validated, and the proce
 | `DATABASE_URL` | secret | `llm_corpus` through PgBouncer as `ing_activity_ingest` or `ing_activity_erase` (§9.1) |
 | `PG_BOUNCER_MODE` | `true` | Exactly `true` (ING RLS-3) |
 | `QDRANT_URL`, `S3_BUCKET`, `LEDGER_BUCKET`, `VALKEY_URL` | per environment | Addresses and secret references, never secrets (ING SEC-14) |
-| `RG_BASE_URL`, `GATEWAY_BASE_URL`, `DOMAIN_PROFILE_BASE_URL`, key service address | per environment | The engine's settings, with ING's names (ING §16) |
+| `RG_BASE_URL`, `GATEWAY_BASE_URL`, `DOMAIN_PROFILE_BASE_URL`, `KEY_SERVICE_BASE_URL`, `KEY_SERVICE_TOKEN` (secret, the ingest role only), `IAM_BASE_URL` (the erase role only) | per environment | The engine's settings, with the names of `ingestion.infrastructure.config.Settings` (ING §16). **`IAM_BASE_URL` does not exist yet:** the I-17 client class is built, but no setting or bootstrap wiring (the engine's `erase_should_proceed`, EA-8, is not built). The identity and policy of the key-service token are Platform's (ING OQ-9) |
 | The engine's own settings | ING §16 | Batch sizes, parse caps, call timeouts: read by `ingestion.engine.bootstrap` from the same environment |
 | `ENABLE_METRICS`, `OBSERVABILITY_DOMAIN` | `true`, `llm` | §14.1 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | per environment | §14.3 |
@@ -1136,11 +1234,12 @@ Settings are read once at start by `pydantic-settings`, validated, and the proce
 | `HOLD_LIVENESS_BOUND_SECONDS` | 86,400 | ING `hold.liveness_bound_s` |
 | `HOLD_BACKOFF_BASE_SECONDS`, `HOLD_BACKOFF_CAP_SECONDS` | 30, 3,600 | ING `hold.backoff_cap_s` (the cap) |
 | `CANCEL_ACK_TIMEOUT_SECONDS` | 60 | ING `cancel.ack_timeout_s` |
-| `PARSE_START_TO_CLOSE_SECONDS` | 7,200 (*to be measured*) | below `WORKFLOW_ACTIVE_BOUND_SECONDS` |
+| `PARSE_START_TO_CLOSE_SECONDS`, and the parse attempts (3) | 7,200 (*to be measured*) | ING `parse.start_to_close_s` and `parse.attempts` (the same figures, ING §16) |
+| `PARSE_SCHEDULE_TO_CLOSE_SECONDS` | 9,000 (*design default*, LI-16, IWA-10) | ING `parse.schedule_to_close_s`: 9,000 in the Ingestion Service LLD since 17 December 2026, but `Settings` there still defaults it to unset (not yet in code); the service refuses to start with it at or above `workflow.bound_s` |
 | `PROMOTION_POLL_SECONDS`, `PROMOTION_SOURCE_DELETE_WAIT_SECONDS` | 300, 604,800 | none |
 | Activity timeouts and retry policies | §5.6 | ING `activity.*` |
 
-**Validation rules.** `PARSE_START_TO_CLOSE_SECONDS` must exceed twice the parse heartbeat timeout; `WORKER_SHUTDOWN_GRACE_SECONDS` must exceed the longest non-parse heartbeat timeout; `MAX_CONCURRENT_ACTIVITIES` must be 1 for `WORKER_ROLE=ingest` (ING WK-5); the TLS files, the codec key and the namespace are required outside local, dev and test. A contract test fails if a "must equal" pair differs from ING's defaults (IWH-9). Changing a constant is a code change that passes the replay gate.
+**Validation rules.** `PARSE_START_TO_CLOSE_SECONDS` must exceed twice the parse heartbeat timeout; `PARSE_SCHEDULE_TO_CLOSE_SECONDS` must be at least `PARSE_START_TO_CLOSE_SECONDS` and below `WORKFLOW_ACTIVE_BOUND_SECONDS` (ING ID-39); `WORKER_SHUTDOWN_GRACE_SECONDS` must exceed the longest non-parse heartbeat timeout; `MAX_CONCURRENT_ACTIVITIES` must be 1 for `WORKER_ROLE=ingest` (ING WK-5); the TLS files, the codec key and the namespace are required outside local, dev and test; a pod refuses to start with the other role's credential (IWS-12). A contract test fails if a "must equal" pair differs from ING's defaults (IWH-9). Changing a constant is a code change that passes the replay gate.
 
 ---
 
@@ -1148,19 +1247,20 @@ Settings are read once at start by `pydantic-settings`, validated, and the proce
 
 ### 16.1 Shape
 
-One image, one Helm chart (`deploy/helm/llm-ingestion-workers`), **one Deployment per work queue** (PAT, WPL §17.1), in Kubernetes namespace **`llm-ingestion-workers`** with its own resource quota and RBAC (D-1; the Ingestion Service runs in `llm-rag`).
+One image, one Helm chart (`deploy/helm/llm-ingestion-workers`), **one Deployment per work queue** (PAT, WPL §17.1), in Kubernetes namespace **`llm-ingestion-workers`** with its own resource quota and RBAC (D-1). The Ingestion Service runs in its own namespace, `llm-ingestion`: HLD v0.38 gives every deployable one (line 392), ING ID-37 agrees, and all four names stay proposed until Platform confirms and creates them. The earlier shared `llm-rag` is gone.
 
 ```yaml
 # values.yaml (sketch; every number a design default)
 image: { repository: ghcr.io/bcbp-solutions-fzc-llc/llm-ingestion-workers, tag: "" }
 namespace: llm-ingestion-workers
-temporal: { address: "", namespace: "", tlsSecretName: llm-ingestion-workers-temporal-tls }
-codecKey: { secretName: llm-ingestion-workers-codec-key, keyId: "" }
+temporal: { address: "", namespace: "" }   # the certificate secret and the codec key are per role, below (IWS-12)
 roles:
   - name: ingest
     queue: llm-ingestion
     serviceAccount: { name: llm-ingestion-workers-ingest, irsaRoleArn: "" }
     secretName: llm-ingestion-workers-ingest-secrets
+    temporalTlsSecretName: llm-ingestion-workers-ingest-temporal-tls
+    codecKey: { secretName: llm-ingestion-workers-ingest-codec-key, keyId: "" }
     minReplicas: 2
     maxReplicas: 10
     maxConcurrentActivities: 1
@@ -1172,6 +1272,8 @@ roles:
     queue: llm-ingestion-erase
     serviceAccount: { name: llm-ingestion-workers-erase, irsaRoleArn: "" }
     secretName: llm-ingestion-workers-erase-secrets
+    temporalTlsSecretName: llm-ingestion-workers-erase-temporal-tls
+    codecKey: { secretName: llm-ingestion-workers-erase-codec-key, keyId: "" }
     minReplicas: 1
     maxReplicas: 2
     maxConcurrentActivities: 20
@@ -1191,7 +1293,7 @@ networkPolicy: { ingressFrom: [], egressTo: {} }   # per role, §13.5
 
 ### 16.3 Scaling
 
-The signal is **Temporal task-queue backlog** (HLD §5.4), through the platform's KEDA Temporal scaler, as in `llm-retrieval-generation-workers`. The ingest deployment adds one pod per queued activity on `llm-ingestion` (one slot per pod), between 2 and 10 (HLD §17.1). The erase deployment adds a pod per 20 queued activities, between 1 and 2. Control queues do not drive scaling; they ride on the work pods. The ingest maximum (10) is a capacity decision: it is the HLD's ten concurrent workflows.
+The signal is **Temporal task-queue backlog** (HLD §5.4a, line 828), through the platform's KEDA Temporal scaler, as in `llm-retrieval-generation-workers`. The ingest deployment adds one pod per queued activity on `llm-ingestion` (one slot per pod), between 2 and 10 (HLD §17.1). The erase deployment adds a pod per 20 queued activities, between 1 and 2. Control queues do not drive scaling; they ride on the work pods. The ingest maximum (10) is a capacity decision: it is the HLD's ten concurrent workflows.
 
 ### 16.4 Placement
 
@@ -1207,11 +1309,22 @@ If IWAL-1 fires after a deploy, set the previous build as current. State lives i
 
 ### 16.7 Disaster recovery
 
-The workers hold no state. A Temporal loss is repaired from Postgres by J2 and from the S3 ledger by J8 (ING §17.8, §8.6). During a database restore the Ingestion Service turns on `DR_MODE` (ING ID-24); the workers keep polling, and J2 and erase starts are off at the starter, so no new duplicating work arrives.
+The workers hold no state. A Temporal loss is repaired from Postgres by J2 and from the S3 ledger by J8 (ING §17.8, §8.6). During a database restore the Ingestion Service turns on `DR_MODE` (ING ID-24), which stops J2, the destructive sweeps and erase *starts* at the starter.
+
+**What `DR_MODE` does not reach, and the position (decided 17 December 2026, IOQ-17 and LI-18; Platform to confirm).** `DR_MODE` is a setting of the Ingestion Service. It is checked where an erase is started (`ingestion.application`); **no engine function checks it** (engine 0.2.0, checked), so a worker that keeps polling during a restore would go on parsing, storing and deleting against a database that is being replaced. The position is that **the workers are stopped for the restore, and the erase deployment comes back first** (RB-W7): J8 replays the ledger under `DR_MODE` by starting `erase:*` workflows, and only erase workers run them, while ingest work must not resume until the replay and its checks have passed. It needs no engine change and loses nothing: Temporal keeps every open workflow and its history, the workers hold no state, and on return each workflow re-reads its row before it acts (§8.6). R&G's proposed order, with the workers added (R&G's reply of 15 December 2026, R&G LLD §18.9; the owner decided that the relays pause under `DR_MODE`, 16 December):
+
+1. `DR_MODE` on in both services, and **both worker deployments to zero**.
+2. Restore the database and Qdrant.
+3. Ingestion restores, replays its S3 ledger (J8) and runs its checks. **The erase deployment is scaled up for the replay**, because J8 starts `erase:*` workflows and only the erase workers run them.
+4. R&G's consistency job (in R&G's LLD, not built there).
+5. Consumers resume, Ingestion's first, then R&G's; **the ingest deployment scales back up** once step 3 has passed.
+6. `DR_MODE` off.
+
+An `erase:*` workflow open at the restore either finishes against the restored rows or is started again by the ledger replay under the same id, which §5.2 allows.
 
 ### 16.8 Delivery pipeline
 
-GitHub Actions, mirroring `llm-retrieval-generation-workers` (PAT): on every pull request, the lock check, format, lint, strict type check, the architecture tests, the contract test against the pinned engine, the replay suite, unit and workflow tests with the coverage gate, the metrics lint, the chart check (`helm lint`, `kubeconform`), the image build, Trivy and `pip-audit`. On merge to `main`, a signed image. Releases are `v*` tags with a changelog check. The engine-bump job opens pull requests (§4.6). Required checks match the org ruleset.
+GitHub Actions, mirroring `llm-retrieval-generation-workers` (PAT): on every pull request, the lock check, format, lint, strict type check, the architecture tests, the contract test against the pinned engine, the replay suite, unit and workflow tests with the coverage gate, the metrics lint, the chart check (`helm lint`, `kubeconform`), the image build, Trivy and `pip-audit`. On merge to `main`, a signed image. Releases are `v*` tags with a changelog check. The engine-bump job opens pull requests (§4.6). The `Makefile` has the Worker Pool's targets: `setup`, `install-hooks`, `lock`, `lock-check`, `fmt`, `lint`, `typecheck`, `vuln-check`, `arch`, `replay`, `record-histories`, `engine-tag-clone` (clones the engine at the pinned tag for the real-engine tests), `real-engine-test`, `metrics-lint`, `chart-check`, `metrics-inventory`, `test`, `test-ci`, `cover-check`, `ci`, `build`, `docker-build`, `trivy`; `patch-audit` (IWV-4) is added here. Required checks are the six of §13.6; `Validate / Dependencies` (OWASP Dependency-Check, as in `llm-ingestion`) also runs and is not yet required.
 
 ---
 ## 17. Testing Strategy
@@ -1223,15 +1336,26 @@ Tests exist for what exists. Nothing here is written, run or passing: no code ha
 | Layer | What it proves | Runs |
 |---|---|---|
 | Unit | Outcome mapping (`_guard`), queue selection, jitter bounds, the `ActiveClock`, input and result types | Every change |
-| Workflow tests, time-skipping | Every branch of §6: holds, exempt holds, the liveness bound, the workflow bound, admission waits, cancellation in and out, the tenant soak, the quiescence loop, promotion's report loop. A 30-day hold runs in milliseconds | Every change |
+| Workflow tests, time-skipping | Every branch of §6: holds, exempt holds, the liveness bound, the workflow bound, admission waits, cancellation in and out, the tenant soak and the IAM check, the quiescence loop, promotion's report loop. A 30-day hold runs in milliseconds. Activities return scripted results of the shapes of §4.4, only for what no real system can produce on demand (LI-15, §17.1a) | Every change |
 | Replay | Recorded histories of every shipped workflow version still replay (IWV-3, §17.2) | Every change |
-| Architecture | IWD-1 to IWD-8 and IWB-1, by AST, as `llm-retrieval-generation-workers`' `test_architecture.py` | Every change |
-| Contract | The engine's public API against `engine_api_v1.json` (IWB-4); the workflow inputs against what the Ingestion Service starts with; the "must equal" constants (IWH-9); the activity registration lists (IWQ-2) | Every change, in both repositories |
+| Architecture | IWD-1 to IWD-12 and IWB-1, by AST, as `llm-retrieval-generation-workers`' `test_architecture.py` (and ING's `tests/architecture`, whose DEP-4, DEP-8 and DEP-9 are IWD-3, IWD-5 and IWD-9 here) | Every change |
+| Contract | The engine's public API against `engine_api_snapshot.json`, byte-equal to the engine's own at the pinned tag (IWB-4); the workflow inputs against what the Ingestion Service starts with; the "must equal" constants (IWH-9); the activity registration lists (IWQ-2) | Every change, in both repositories |
 | Integration | The worker bootstrap, the payload codec end to end, the metrics lint, Worker Deployment versioning against a Temporal dev server | Every change |
-| Real engine | `make real-engine-test`: the wrappers against the engine at the pinned tag on real Postgres 19, Qdrant, Valkey and an S3 stand-in (floci), with Gateway and R&G stubs: a fixture document through `IngestVersionWorkflow` to `indexed`, then through `EraseScopeWorkflow` to zero | Every change once slice 4 lands |
+| Real engine | `make real-engine-test`: the wrappers against the engine at the pinned tag on real Postgres 19 with row-level security, Qdrant, Valkey, R&G's real service, the Model Gateway with real local models, IAM's real image and a real OpenBao: a fixture document through `IngestVersionWorkflow` to `indexed`, then through `EraseScopeWorkflow` to zero. The steps that read or write S3 wait for Platform's real S3 (§17.1a) | Every change once slice 4 lands |
 | End to end | The real Ingestion Service and real workers against R&G's real-peer stack where it applies (ING §18.7) | Each slice, and before a release |
 | Failure injection | §17.6 | From slice 5 |
 | Load | Admission fairness, scaling on backlog, erase throughput | Slice 8, and before a release |
+
+### 17.1a Test doubles (LI-15, decided 17 December 2026)
+
+The owner's rule for this subsystem (ING `CONTRIBUTING.md`, "No fakes"): a test proves a behaviour against the real thing, and no stand-in is written for a peer, an AWS emulator or a model stub without the owner's word. This document first assumed a fake engine, an S3 emulator (floci) and Gateway and R&G stubs. It no longer does. The position:
+
+1. **Behaviour is proven on the real engine and the real stack**, with the prerequisites of `llm-ingestion`'s `make test-ci` (R&G's service, the Gateway with local models, IAM's image, OpenBao, Postgres 19, Qdrant, Valkey). A slice's evidence is its real-engine row. There is no S3 emulator: the S3 steps (intake reads, the parse IR, the erase deletes and the ledger) are proven when Platform provides a real bucket, and slice evidence says so until then.
+2. **Temporal's time-skipping environment gets scripted activity results only for what no real system can produce on demand**: a 30-day hold, a cancel that races an acknowledgement, a clock edge at the liveness or active bound, replay of a recorded history. The script returns the result shapes of §4.4 and encodes none of the engine's behaviour; it tests the workflow's branching and timers, which are Temporal mechanics. Each such test names the real-engine test that proves the same step, and none of them counts as slice evidence.
+3. **Slice 1 runs on the real engine for the six built functions** (§4.2a) and on scripted results for the rest, replaced one by one as each function lands.
+4. **Fault injection** that wraps a real transport and forwards to the real peer before it changes the answer is allowed, as in `llm-ingestion`'s `tests/peers/test_client_faults.py`.
+
+The owner accepted item 2 on 17 December 2026 (LI-15); the scripted tests are written with slice 1.
 
 ### 17.2 Replay
 
@@ -1258,7 +1382,16 @@ A hold that recovers; a hold past the liveness bound (quarantined `hold_timeout`
 
 ### 17.4 Architecture and contract tests
 
-Fail the build if `workflows/` imports anything outside the standard library, `temporalio` and the plain types; if `activities/` imports engine internals or any database, S3, Qdrant or raw HTTP client; if anything imports `logging`, `prometheus_client` or `opentelemetry` directly; if `temporalio.activity` appears outside `activities/`; if an erase activity is registered on an ingest queue or the reverse (IWQ-2); if a `tuning.py` constant differs from ING's default of the same meaning (IWH-9); if the engine's API shape moved without a version change (IWB-4).
+Fail the build if `workflows/` imports anything outside the standard library, `temporalio` and the plain types; if `activities/` imports engine internals or any database, S3, Qdrant or raw HTTP client; if anything imports a database driver (`asyncpg`, `psycopg`, `psycopg2`, `sqlalchemy`), `pgcommon` or `eventcommon` (IWD-3, IWD-9), or names an outbox or dedup table; if anything imports `logging`, `structlog`, `prometheus_client` or `opentelemetry` directly, or calls `print` (IWD-5); if `worker.py` initialises metrics after `ingestion.engine.bootstrap.build` (IWD-10); if `temporalio.activity` appears outside `activities/`; if an erase activity is registered on an ingest queue or the reverse (IWQ-2); if a `tuning.py` constant differs from ING's default of the same meaning (IWH-9); if the engine's API shape moved without a version change (IWB-4); if any module other than `activities/engine_api.py` imports `ingestion` (IWD-11); if a workflow imports `fastapicommon` (IWD-1, IWD-12).
+
+Further tests the Worker Pool keeps and this repository copies:
+
+- **Names and order** (`test_names_and_order`): the workflow, activity, queue and search-attribute names, and the order of commands in each workflow, are pinned, so a rename cannot slip through as an ordinary change (IWV-2).
+- **No text in the plain types** (`test_types_and_payloads`): a test scans every field name of `types.py` and fails on one that could carry text (IWS-5).
+- **Chart** (`test_chart`, `make chart-check`): the rendered chart has one Deployment per work queue, the two identities of §13.5, the probes, the named metric ports and a PodMonitor, and no role mounts the other's certificate or codec-key secret (IWS-12).
+- **Patches** (`test_patches`): every `workflow.patched` id is in the patch registry and none is removed while a workflow that needs it may be open (IWV-4).
+- **A cancel that races an acknowledgement:** a cancel during `embed_store` and one during `parse` each have a workflow test showing that the erase's first delete runs only after the activity has returned (IWA-11); `await_closed` has a test for every error it must not read as closed (IWC-8).
+- **The contract test runs the real engine in a subprocess** and compares its snapshot with the recorded one, as the Worker Pool does (ADR-0006), so the adapter's calls match the installed engine's signatures.
 
 ### 17.5 Integration and the engine pin
 
@@ -1294,7 +1427,7 @@ The gate is 95 %, as in `llm-retrieval-generation-workers` and R&G. A test that 
 | Slice (§24) | Tests that gate it |
 |---|---|
 | 0 | Architecture tests; codec unit and end to end; the worker refuses to start without TLS, codec key or namespace outside dev |
-| 1 | Workflow tests of the skeleton against the fake engine; `gone` and `not_mine` ends; first replay histories |
+| 1 | Workflow tests of the skeleton on the real engine for the six built functions, and scripted results for the rest (LI-15, §17.1a); `gone` and `not_mine` ends; first replay histories |
 | 2 | Heartbeat and stop token; timeout quarantine; the canary scan; the real engine through `parse` |
 | 3 | Chunk and enrich steps against the real engine on the fixture set (ING §18.10) |
 | 4 | `embed_store` through the real engine; a document to `indexed` through Temporal; ISO through the real engine |
@@ -1311,32 +1444,45 @@ Each row has a position taken here, an owner and a status. No open question bloc
 
 | # | Item | Position taken here | Owner | Status |
 |---|---|---|---|---|
-| **IOQ-1** | Temporal namespace names per environment | `llm-ingestion-<env>`, required with no default outside local, dev and test | Workflow Engine team, Platform | Open, *blocks* deployment |
-| **IOQ-2** | Certificates and the namespace authorizer: one certificate for the Ingestion Service (starts) and one per worker deployment (poll, workflow commands, `describe`) | As stated (§13.4) | Workflow Engine team, Platform | Open |
-| **IOQ-3** | Search attributes `IngestKind` and `HoldReason`; history retention | Register both; 14 days after close | Workflow Engine team | Open |
+| **IOQ-1** | Temporal namespace names per environment | `llm-ingestion-<env>`, required with no default outside local, dev and test. Evidence: HLD §5.7 (line 931) names `llm-ingestion` and repeats WE-1, WE-2 (one namespace per domain and per environment, the pattern the operator's); the Workflow Execution Service's LLD takes its own namespace as "provisioned externally". **Ask:** the exact strings for dev, staging and production | Cluster operator (Platform); the Workflow team's written answer WE-2 says the pattern is the operator's | Open, *blocks* deployment |
+| **IOQ-2** | Certificates and the namespace authorizer: one certificate for the Ingestion Service (starts) and one per worker deployment (poll, workflow commands, `describe`) | As stated (§13.4). Evidence conflicts: WE-3 says a certificate and key from mounted files, one certificate for API and worker on the operator's side; the Execution Service's LLD says mTLS is required only if the cluster requires it (§5.1). **Ask:** does the cluster require mTLS, and can its authorizer tell two certificates apart? If not, the workers use one certificate and "starts only from the Ingestion Service" is enforced by network policy and by the workers never starting a workflow | Cluster operator (Platform); WE-3 and WE-4: issuing certificates and the start rule are the operator's | Open |
+| **IOQ-3** | Search attributes `IngestKind` and `HoldReason`; history retention | Register both; 14 days after close (WE-4: per namespace, the operator's setting; `TenantId` exists). If the operator will not register them, the `held --reason` operator command (§14.7) falls back to the version row through the Ingestion Service, at the cost of a query per row | Cluster operator (Platform); WE-4: retention and search attributes are per-namespace operator settings | Open |
 | **IOQ-4** | Database logins `ing_activity_ingest` and `ing_activity_erase`, and a later grant split | One login per deployment, both in `ing_activity` (LI-6) | Platform | Proposed |
 | **IOQ-5** | Custody of the payload codec key and the codec server | A mounted file per WPL ADR-0002 until Platform decides; a codec server behind single sign-on | Platform | Open |
-| **IOQ-6** | Promotion on its own queue | On `llm-ingestion` now; its own queue only if promotions run often (§11.2) | Lead | Open |
+| **IOQ-6** | Promotion on its own queue | Deferred with promotion. R&G confirmed in writing on 15 December 2026 that C-I7, C-I8 and C-I10 are not needed at launch (R&G LLD rev 2.202, §13.5 and OQ-41), so nothing runs on a promotion queue; if promotion is built, `source_delete` runs on the erase queue (ING ID-43) and `copy_pass` on `llm-ingestion` (§11.2) | Lead | Closed (deferred with ING D-7) |
 | **IOQ-7** | A parse child reading the projected service-account token | The engine starts children with an empty environment and a Landlock rule limiting them to the scratch volume; tested in slice 2. ING OQ-34 decides whether gVisor is needed | Ingestion engine, Security | Open, *blocks* slice 2 sign-off |
-| **IOQ-8** | Worker Deployments on the cluster's server version | Use them; fall back to build-id sets with the same gates (WPL PL-6) | Workflow Engine team | Open |
+| **IOQ-8** | Worker Deployments on the cluster's server version | Use them; fall back to build-id sets with the same gates (WPL PL-6, still open in WPL rev 0.24). **Ask:** the server version, and whether it supports Worker Deployments | Cluster operator (Platform); WE-5: the operator states the server version | Open |
 | **IOQ-9** | The KEDA Temporal scaler; nodes without swap for ingest pods | The platform's scaler, as `llm-retrieval-generation-workers`; a node pool label for no-swap nodes | Platform | Open, *blocks* scaling |
-| **IOQ-10** | The engine asks EA-1 to EA-10 | Adopted in ING §9.2 (rev 0.10), one row each | Ingestion engine owner | Closed; the engine rows are not built |
-| **IOQ-11** | Parse start-to-close and heartbeat values | 7,200 s and 60 s as *design defaults*; set from the OCR benchmark | Ingestion, Platform (ING OQ-5, L19) | Open |
+| **IOQ-10** | The engine asks EA-1 to EA-11 | Adopted in ING §9.2 (rev 0.10), one row each; EA-11 (ING ID-40) is new here. EA-12 (`mark_purge_refused`) was proposed in rev 0.5 and dropped for launch by the owner on 17 December 2026 (§4.7). Built in engine 0.2.0: EA-1, EA-2, EA-3, EA-4, EA-6. Not built: EA-5, EA-7, EA-8, EA-9, EA-10, EA-11 (§4.7) | Ingestion engine owner | Partly closed: 5 of 11 built |
+| **IOQ-11** | Parse start-to-close, schedule-to-close and heartbeat values | 7,200 s and 60 s as *design defaults*, and a **9,000 s** `schedule_to_close` for all attempts (IWA-10, ING ID-39; decided 17 December 2026 as a design default, LI-16). Set from the OCR benchmark | Ingestion, Platform (ING OQ-5, OQ-29, L19) | Open |
 | **IOQ-12** | The written record of the repository decision | Own repository `llm-ingestion-workers` (D-1) | TL | Closed: HLD v0.36 (PR #8) and the repository's creation |
-| **IOQ-13** | On-call for worker pages (IWAL-1 to IWAL-5) | The Ingestion team, with ING's rota | Lead | Open (ING OQ-32) |
+| **IOQ-13** | On-call for worker pages (IWAL-1 to IWAL-6) | The Ingestion team, with ING's rota | Lead | Open (ING OQ-32) |
+| **IOQ-14** | The daily key-unwrap archive and digest (PEL PE-OQ-19), and the Platform Python library | **Narrowed 17 December 2026.** *The library half is answered:* Platform's `platform-encryption-py` exists (`0.1.0rc1`, public, synchronous, no release tag; §13.5, IOQ-22). *The archive's design is approved by Platform:* PE-OQ-19 (Platform Security, 16 December 2026) says Ingestion writes, once a day and per tenant, an archive of that day's `key_unwrap` lines and a digest (counts by outcome, first and last time, a SHA-256 hash chained over the lines and the previous day's digest) to the Object Lock bucket of PE-OQ-18, with retention by the tenant's plan (3, 5 or 7 years from the day recorded; 7 if the plan is unknown at write time). It is not a workflow and not in the workers: it must run when Temporal is down and needs no engine function; a service sweep (J9, proposed) is its home. *The tenant's plan can come from IAM's I-17 response, which carries a `plan` field* (IAM swagger at `881aac5`) and is the one route our identity is admitted on; not tested for this use. *Still open:* the source of the lines (the central log or our own audit table), which plan means which number of years (Platform, Commercial), and the bucket itself (PE-OQ-18; Platform is not bought) | Ingestion (ING), Platform Security | Partly closed: the library answered, the design approved by Platform; the source, the plan mapping and the bucket are open |
+| **IOQ-15** | IAM I-17 at a tenant purge: does a timeout or `5xx` refuse at once or retry first? | **Decided 17 December 2026: refuse.** ING ID-38 says refuse and alert, and the Ingestion Service LLD has no retry rule for the IAM call (checked). The erase ends `refused`, and a redelivered purge event or an operator restarts it (§6.3). R&G's 7-day soak makes the wait safe. IAM must answer `404` with the code `TENANT_NOT_FOUND`; anything else refuses (LI-17) | Ingestion owner, IAM | Closed 17 December 2026: refuse (LI-17) |
+| **IOQ-16** | A kill-switch or revoked key access holds every in-flight document | **Decided 17 December 2026: a new exempt hold, `key_access_denied`.** The key-service client classifies `401` and `403` as `access_denied` (`classify_unwrap`, not retryable inside a call), and Platform's library says `access_denied` is "park and alert, never redeliver" (its Ingestion guide §4). The stage therefore maps it to `Hold("key_access_denied")`, exempt from the liveness bound: the document waits and alerts at once (AL-2) and is never quarantined as `hold_timeout`. The closed list of ING §22.3 (ID-36) becomes 17 codes in the same change. The code and its test are in Ingestion Service pull request #3 (open, not merged); the stage that records it does not exist (ING A2.3). Platform's runbook removes access in under 5 minutes (PEL §10.1), so a long outage is a deliberate act | Ingestion owner, Platform Security | Closed 17 December 2026: exempt hold `key_access_denied` (ING §22.3 amended; code in pull request #3, the stage not built) |
+| **IOQ-17** | Running workers during a database restore | **Decided 17 December 2026.** Stop both deployments for the restore, and bring the erase deployment up first for the ledger replay (§16.7, RB-W7). `DR_MODE` gates only erase starts; no engine function checks it. R&G proposed the same order for its side (consumers resume after the restore and replay) | Ingestion owner, Platform | Decided; Platform to confirm (LI-18) |
+| **IOQ-18** | Test doubles under the owner's no-fakes rule | **Decided 17 December 2026 (LI-15, §17.1a):** the real engine and real stack are the evidence; scripted activity results only for Temporal mechanics; no S3 emulator, no model stub | Ingestion owner | Closed 17 December 2026 (LI-15) |
+| **IOQ-19** | The first `engine-v*` tag | **Decided 17 December 2026:** the tag is `engine-v0.2.0` on the Ingestion Service `main` (created after Ingestion Service pull request #3 is merged, because that pull request changes the snapshot at the same version, §4.6); the owner creates it | Ingestion owner, TL | Decided; the tag is not yet created |
+| **IOQ-20** | Metrics scrape targets: two endpoints per pod (the ops server and the Temporal runtime), or one | Two named ports and one PodMonitor with two endpoints, as the Worker Pool's chart does (option A of its ADR-0006); nothing to build. Platform chooses between scraping and OTLP | Platform | Open |
+| **IOQ-21** | The binding row of a duplicate | **Closed 17 December 2026, on Platform's design and on Tender's own code.** *Platform* (LLD §4.4, §4.6, §8.4): a duplicate is unwrapped with the original's row id. *Tender* (`tender-service` on GitHub): `Version.KeyRowID()` returns the version's own id, unless it is a duplicate that shares its original's object, when it returns the original's id (the code tests this for tender-level versions only); creating a duplicate copies the original's `object_key`, `object_version_id`, `wrapped_data_key` and `data_key_version` (`service/documents/versions.go`), and the duplicates are announced with their original, after it is encrypted (`encryption.go`, `finish`). So for every tender-level version the key row id is the last segment of `object_key`, which is what the engine uses (`key_row_id`, ING ID-40). **Never take it from `duplicate_of_version_id`:** a *restored* duplicate keeps an object of its own and a key wrapped for itself, and its event still carries `duplicate_of_version_id`. **Tender's own LLD says the same** (rev 0.32, history row of 15 December 2026): "The unwrap context's row id is the last segment of `object_key`, so a restored duplicate with its own object names its own id." One oddity in the code, `KeyRowID()` for a tenant-level restored duplicate, cannot arise today: restore is tender-scoped (it looks the original up within the tender) and tenant-level documents have no restore route. Platform's Python guide (§2) shows `event.document_version_id`, right only for a version that wrote its own object (platform.md P20). Not run on a real duplicate: Tender's known-answer object has none | Platform (library owner), Tender | Closed 17 December 2026 |
+| **IOQ-22** | Release of the Platform library | `platform-encryption-py` is `0.1.0rc1` with no release tag. Its release gates are pending: Security's approval of Ingestion's production decrypt access (PE-OQ-11) and the staging matrix with real Kubernetes-auth roles. It needs `platform-fastapicommon>=0.10.0` (this service and the workers pin 0.9), `cryptography>=50` and `httpx>=0.27`, and is synchronous (an `AsyncClient` is its owners' decision before v0.2). Adoption: pin the tag when it exists, move `fastapicommon` to 0.10, replace the engine's `httpx` key client behind the `KeyService` port. **Checked 17 December 2026:** `cryptography` is Apache-2.0 OR BSD-3-Clause on PyPI (latest 51.0.1, so `>=50` is satisfiable), which clears ING CI-9 (no AGPL); `platform-fastapicommon` 0.10.0 is a MINOR, additive only ("nothing changes for existing services"; its changelog), so the move from 0.9 is the one-line widening of the pin `>=0.9.0,<0.10` in this service and the workers | Platform, Platform Security | Open |
+| **IOQ-23** | Tender's adoption of the shared encryption library | **Closed for Ingestion on 17 December 2026; Tender and Platform deliver it.** *What is true today:* Tender wraps document keys under the per-tenant **erasure** key (`TRANSIT_ERASURE_KEY_TEMPLATE=tender-erasure-{tenant_id}`, plus `tender-sealing-{tenant_id}`; its production Helm values and LLD rev 0.32) with the context `<tenant>/document_version/<row>`, and neither its `go.mod` nor its code uses `platform-encryption`. *What Platform has decided* (its reply to the AI team, `platform-reply-to-ai-team.md`, and its LLD PE-D-8, PE-OQ-1, PE-OQ-12, PE-OQ-16): the policy on `tender-erasure-*` **will not be granted**; Ingestion gets decrypt only on the per-tenant document key `tender-document-{tenant_id}` (the name is proposed, and Tender and Platform confirm it), for entitled tenants only, where *entitlement means the tenant has Ingestion turned on* (not a pricing check): Platform's policy automation adds the grant when the entitlement starts and removes it when it ends or the tenant departs. The context becomes `pe1:<tenant>:<table>:<row>` (change request A2) with no migration, because nothing is persisted under the old format; Tender's known-answer keys are reissued as `golden/v1` under the document key. Tender's change request (Part B) moves document versions onto the document key and is **not merged**; Platform signs only when Tender's LLD carries it. No document gives a date. (Platform's "rev 0.23" is most likely the revision it reviewed: Tender's LLD is at 0.32 and carries none of it. Not verified.) *Nothing is left to decide for Ingestion about the key and the context* (the entitlement check is IOQ-24): the key name is the setting `KEY_SERVICE_KEY_NAME`; at adoption the engine's unwrap switches to the library's binding; our checks rerun on the reissued objects (unwrap succeeds under the document key, encrypt and read answer `403`, a wrong context fails, and decrypt under `tender-erasure-<tenant>` answers `403`). The dependency stays in §24.2: production decrypt waits for Tender's change | Tender, Platform | Closed for Ingestion 17 December 2026 (Tender and Platform deliver; no date) |
+| **IOQ-24** | The entitlement check before a decrypt (PE-OQ-11 step 2): which system holds it and which event changes it | Platform's reply (§3): entitlement means the tenant has Ingestion turned on; the control that blocks access is OpenBao policy (Platform's automation adds and removes `tender-document-<tenant>`), and Platform asks Ingestion for **a second check, not the boundary**: refuse an event for a tenant that is not entitled, as a tenant being purged is refused. *Still open on Platform's side, in its words:* which system holds the entitlement and which event carries its changes; "Platform will name it. You can't build this check until we do." Ingestion consumes only Tender's queue and IAM's purge queue today, so it would need a new subscription and a tenant state (the registry of ING §7.1.3 is the natural home). Not built; not designable until Platform names the source | Platform | Open (Platform to name the source), blocks the second check, not the build |
+| **IOQ-25** | A Tier 2 candidate: `activity_duration_seconds` (§14.1) | The Enterprise Platform Observability Standard puts a metric that two services of one domain emit with the same meaning in `<domain>_*`, by registry approval only (rules 11 and 12). The R&G Workers emit `activity_duration_seconds` with the same meaning, one activity attempt start to end (label `activity`; ours adds `outcome`). **Position:** both stay Tier 3 until the registry owners ratify a shared `llm_activity_duration_seconds`; if they do, both workers move together (emit both names for a period, then drop the old one). Also compared, and **not** candidates: our `workflow_ends_total` (labels `workflow`, `end`) against R&G's `workflow_completed_total` (labels `kind`, `status`): the same idea, but the outcome vocabularies differ (ours: `indexed`, `quarantined`, `gone`, `cancelled`, `erased`, `abandoned`, `refused`, `failed`), so a shared name waits until both agree on one; our `activity_outcomes_total` against R&G's `activity_failures_total` (`error_type`): different shape. R&G's `workflow_started_total`, `workflow_duration_seconds` and the rest have no counterpart here, and the other metrics of ours have none there. Nothing in this document waits on it. | Ingestion (request), R&G Workers owner (agree), the observability registry owners (ratify) | Open |
+| **IOQ-26** | The reason of a workflow-bound quarantine at a step after `parse` | The Ingestion Service LLD §22.2 allows `parse_timeout` / `workflow_timeout` at stage `parse` only, and `stage_failure` has the cause `stage_timeout` but not `workflow_timeout`. J1 (ING §13.4) quarantines a `received` or `parsing` version past the same bound and names no reason or stage. **Position here:** the workflow uses only triples the registry accepts (IWH-6, §19.3), so a bound crossed during `embed_store` is `stage_failure` / `stage_timeout` with the real stage. **Ask of the Ingestion Service owner:** either allow `workflow_timeout` as a cause of `stage_failure` (a MINOR change to a published reason list) so the cause is exact, or write down that J1 and the workflow both use `stage_timeout` after `parse`. Either way J1 and the workflow must agree | Ingestion owner (ING) | Open; blocks no slice, the position above works today |
 
 ### Sign-off register
 
 | Role | Name | Reads | Decision | Date |
 |---|---|---|---|---|
 | Owner | Amaan | end to end | Submitted | not yet |
-| Reviewer | to be named (ING D-0) | end to end | | |
-| Approver | to be named (ING D-0) | §20 decisions | | |
-| TL | Vijay | D-1, IOQ-12 | | |
-| Peer: Worker Pool | Worker Pool owner | §3, §5, §13.2, §16 against PAT | | |
-| Peer: Ingestion engine | Ingestion engine owner | §4 (EA-1 to EA-10) | | |
-| Peer: Workflow Engine | Workflow Engine team | §5.1, §5.5, §13.4 | | |
-| Peer: Platform | to be named | §9.1, §13.3, §13.5, §15, §16 | | |
+| Reviewer | Amaan (named by the owner, 16 December 2026) | end to end | | |
+| Approver | Amaan (named by the owner, 16 December 2026) | §20 decisions | | |
+| TL | Vijay | D-1, IOQ-12 | **Signed** (recorded on the owner's instruction): the TL's repository decision stands, the workers have their own repository; the HLD says the same | 2026-12-16 |
+| Peer: R&G workers (`llm-retrieval-generation-workers`, the HLD's "Worker Pool") | The owner of that repository (R&G) | §3, §5, §13.2, §16 against PAT | Checked by the R&G session: 36 rule ids read, 4 differences found and corrected here (required checks, engine-bump, OWASP job, runbook ids), 3 cites changed to "extends" (WA-16, WB-3, WV-5), the codec server not copied. **Signed** by the owner on 16 December 2026 with the corrections applied; the R&G session has not re-read them | 2026-12-16 |
+| Peer: Ingestion engine | Ingestion engine owner | §4 (EA-1 to EA-11) | Checked by the Ingestion session: the 28 functions equal the Ingestion LLD's table and 6 are in the engine snapshot. **Signed** by the owner on 16 December 2026 | 2026-12-16 |
+| Peer: Workflow Engine | Workflow Engine team | §5.1, §5.5, §13.4 | **No new signature needed.** Their written answers WE-1 to WE-9, given for the R&G workers on the same cluster, already cover what they own (one namespace per domain and per environment; a certificate and key from mounted files; worker versioning set on the worker) and agree with this design. By their own answer the namespace names, certificates, search attributes, retention and server version are the cluster operator's, so IOQ-1, 2, 3 and 8 moved to Platform | 2026-12-16 |
+| Peer: Platform (also the cluster operator) | to be named | §5.1 (namespaces, certificates, retention, server version), §9.1, §13.3, §13.5, §15, §16 | | |
 | Security | to be named | §13 | | |
 
 ---
@@ -1351,7 +1497,8 @@ Each row has a position taken here, an owner and a status. No open question bloc
 | `hold` | A dependency is busy or down; `code` is the hold reason (§8.2) | Hold loop (§8.1) |
 | `quarantine` | The engine quarantined the version; `code` is the ING §22.2 reason | End |
 | `gone` | The version, tender or tenant is purged, superseded or under erase | End quietly |
-| `wait` | Admission refused for now; carries seconds | Sleep, ask again |
+| `wait` | Admission refused for now, or IAM's cache must expire at a tenant purge (§6.3); carries seconds | Sleep, ask again |
+| `refuse` | The engine will not go on and says why: IAM did not answer `404` at a tenant purge (ING ID-38). Not a failure and not a quarantine | The erase ends `refused` and alerts (§6.3) |
 
 ### 19.2 `ApplicationError` types raised by wrappers
 
@@ -1368,9 +1515,10 @@ Every message is fixed text; no `details`; no chaining (IWS-6).
 
 | Situation | Reason / cause | Source |
 |---|---|---|
-| `parse` timed out on every attempt | `parse_timeout` / `stage_timeout` | IWH-5, ING §22.2 |
+| `parse` timed out on every attempt, or used its whole `schedule_to_close` budget | `parse_timeout` / `stage_timeout` | IWH-5, IWA-10, ING §22.2, ID-39 |
 | Another step timed out on every attempt | `stage_failure` / `stage_timeout` | IWH-5 |
-| Active time past `WORKFLOW_ACTIVE_BOUND_SECONDS` | `parse_timeout` / `workflow_timeout` | IWH-6 |
+| Active time past `WORKFLOW_ACTIVE_BOUND_SECONDS`, while at `parse` | `parse_timeout` / `workflow_timeout` | IWH-6 |
+| Active time past `WORKFLOW_ACTIVE_BOUND_SECONDS`, while at any other step | `stage_failure` / `stage_timeout` (IOQ-26) | IWH-6 |
 | Non-exempt hold past the liveness bound during `embed_store` | `embed_failure` or `store_failure` / `retry_exhausted` | IWH-3 |
 | Non-exempt hold past the liveness bound elsewhere | `stage_failure` / `hold_timeout` | IWH-3 |
 
@@ -1378,24 +1526,29 @@ Every message is fixed text; no `details`; no chaining (IWS-6).
 
 ## 20. Appendix — Decision Register
 
-Every decision has a source and an approver. *Proposed* means the approver has not decided. Nothing here is signed.
+Every decision has a source and an approver. On 17 December 2026 the owner decided every row below (the TL may override). Where another team is also the approver, that team still confirms and the row says so. This register is not a signature: the signatures are in §18.
 
 | # | Decision | Reason and source | Approver | Status |
 |---|---|---|---|---|
-| LI-1 | Workflow type names `IngestVersionWorkflow`, `ReindexVersionWorkflow`, `EraseScopeWorkflow`, `PromotionCopyWorkflow`; ids from ING ST-4; re-index under the version's ingest id family | One workflow per version across a retry (ING ST-4); names fixed for replay (IWV-2) | Lead | Proposed |
-| LI-2 | Two work queues, `llm-ingestion` and `llm-ingestion-erase`, each with a control queue | ING ID-31, WK-9; WPL LW-16 for the control queue (D-3) | Lead, Platform | Proposed |
-| LI-3 | All four workflows auto-upgrade with patch markers and a replay gate | Exempt holds and the tenant soak can wait for days (D-5; WPL LW-12) | Lead, Workflow Engine team | Proposed |
-| LI-4 | Continue-as-new only when suggested, only inside a hold wait, carrying a `Continuation` | Bounded history (WPL LW-13) | Lead | Proposed |
-| LI-5 | Admission is the engine's (`admit_version`, round-robin in the database), not a `TenantSlots` workflow | PAT: copy the idea, not the mechanism; ING ID-23, OQ-36 | Lead | Proposed |
-| LI-6 | One database login per deployment, both in `ing_activity` | Rotation, audit and a later grant split (IOQ-4) | Platform | Proposed |
-| LI-7 | Separate ServiceAccount, IRSA role, login and NetworkPolicy per deployment; the erase worker cannot unwrap keys or read sources; the ingest worker cannot delete object versions or write the ledger | Least privilege; ING SEC-10, §8.6 | Platform, Security | Proposed |
-| LI-8 | Hold, quarantine, gone and wait are normal activity results, not failures | No failure text in history; no retry confusion (WPL §4.4) | Lead | Proposed |
-| LI-9 | The workflow quarantines at the liveness and active bounds itself; ING J1 is the backstop | A clean end with the right reason, without a cancel from a sweep (IWH-3, IWH-6) | Lead | Proposed |
-| LI-10 | Cancellation is a workflow command plus the workers' `await_closed` activity; nothing proceeds before every id is closed | The engine has no Temporal (D-2); ING ST-4 | Lead | Proposed |
-| LI-11 | `EraseScopeWorkflow` ids allow a duplicate after close | A ledger replay after a restore re-runs the same id (ING §8.6, J8) | Lead | Proposed |
-| LI-12 | `PromotionCopyWorkflow` learns of C-I10 by reading the job row on a timer, not by a signal | The row is the truth; no signals in this service (§5.2) | Lead, R&G | Proposed |
-| LI-13 | The shutdown grace (300 s) is shorter than the parse start-to-close; a parse resumes from its cache on another pod | ING §17.3; rollouts do not wait hours | Lead | Proposed |
-| LI-14 | One image and one chart for both deployments; `WORKER_ROLE` selects queues, slots and activities | PAT; one build to pin and scan | Lead | Proposed |
+| LI-1 | Workflow type names `IngestVersionWorkflow`, `ReindexVersionWorkflow`, `EraseScopeWorkflow`, `PromotionCopyWorkflow`; ids from ING ST-4; re-index under the version's ingest id family | One workflow per version across a retry (ING ST-4); names fixed for replay (IWV-2) | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-2 | Two work queues, `llm-ingestion` and `llm-ingestion-erase`, each with a control queue | ING ID-31, WK-9; WPL LW-16 for the control queue (D-3) | Lead, Platform | Decided by the owner, 17 December 2026 (the TL may override); Platform to confirm |
+| LI-3 | All four workflows auto-upgrade with patch markers and a replay gate | Exempt holds and the tenant soak can wait for days (D-5; WPL LW-12) | Lead, Workflow Engine team | Decided by the owner, 17 December 2026 (the TL may override); the Workflow Engine team to confirm |
+| LI-4 | Continue-as-new only when suggested, only inside a hold wait, carrying a `Continuation` | Bounded history (WPL LW-13) | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-5 | Admission is the engine's (`admit_version`, round-robin in the database), not a `TenantSlots` workflow | PAT: copy the idea, not the mechanism; ING ID-23, OQ-36 | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-6 | One database login per deployment, both in `ing_activity` | Rotation, audit and a later grant split (IOQ-4) | Platform | Decided by the owner, 17 December 2026 (the TL may override); Platform to confirm |
+| LI-7 | Separate ServiceAccount, IRSA role, login and NetworkPolicy per deployment; the erase worker cannot unwrap keys or read sources; the ingest worker cannot delete object versions or write the ledger | Least privilege; ING SEC-10, §8.6 | Platform, Security | Decided by the owner, 17 December 2026 (the TL may override); Platform and Security to confirm |
+| LI-8 | Hold, quarantine, gone and wait are normal activity results, not failures | No failure text in history; no retry confusion (WPL §4.4) | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-9 | The workflow quarantines at the liveness and active bounds itself; ING J1 is the backstop | A clean end with the right reason, without a cancel from a sweep (IWH-3, IWH-6) | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-10 | Cancellation is a workflow command plus the workers' `await_closed` activity; nothing proceeds before every id is closed | The engine has no Temporal (D-2); ING ST-4 | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-11 | `EraseScopeWorkflow` ids allow a duplicate after close | A ledger replay after a restore re-runs the same id (ING §8.6, J8) | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-12 | `PromotionCopyWorkflow` learns of C-I10 by reading the job row on a timer, not by a signal | The row is the truth; no signals in this service (§5.2) | Lead, R&G | Decided by the owner, 17 December 2026 (the TL may override); R&G to confirm |
+| LI-13 | The shutdown grace (300 s) is shorter than the parse start-to-close; a parse resumes from its cache on another pod | ING §17.3; rollouts do not wait hours | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-14 | One image and one chart for both deployments; `WORKER_ROLE` selects queues, slots and activities | PAT; one build to pin and scan | Lead | Decided by the owner, 17 December 2026 (the TL may override) |
+| LI-15 | Test doubles: the real engine and real stack are the evidence; scripted activity results only for Temporal mechanics no real system can produce on demand; no S3 emulator and no model stub (§17.1a) | The owner's no-fakes rule (ING CONTRIBUTING); IOQ-18 | Owner | Decided by the owner, 17 December 2026 (the TL may override); closes IOQ-18 |
+| LI-16 | `parse` has one `schedule_to_close` budget of 9,000 s for all its attempts, below the 14,400 s workflow bound; the quarantine on expiry is `parse_timeout` / `stage_timeout` (IWA-10) | ING ID-39 (decided by the owner) fixes the rule; the number is this document's proposal until the OCR benchmark | Owner; TL for the OCR figure | Decided 17 December 2026 as a design default; the benchmark's figure replaces it (IOQ-11 stays open) |
+| LI-17 | A tenant erase checks IAM I-17 after the soak and ends `refused` unless IAM answers `404` (§6.3) | ING ID-38 (a design default, confirmed by the owner on 17 December 2026); IOQ-15 | Owner, IAM | Decided by the owner, 17 December 2026 (the TL may override); closes IOQ-15 |
+| LI-18 | The worker deployments are stopped for a database restore; the erase deployment returns first for the ledger replay, then the ingest deployment; `DR_MODE` stays a setting of the service (§16.7) | No engine function checks `DR_MODE`; a running worker would write into a database being replaced; IOQ-17 | Owner, Platform | Decided by the owner, 17 December 2026; Platform to confirm (IOQ-17) |
+| LI-19 | The work activities of the ingest, re-index and promotion workflows wait for cancellation (`WAIT_CANCELLATION_COMPLETED`); control and erase activities use `TRY_CANCEL` (IWA-11) | With `TRY_CANCEL` a cancelled workflow closes while its activity still runs, and a tender or tenant erase runs no fence (ING ID-33), so a late write could land after the erase's first delete. The Worker Pool uses `TRY_CANCEL` for every activity (WPL §5.6) | Owner, engine owner | Decided by the owner, 17 December 2026 (the TL may override) |
 
 ---
 
@@ -1405,7 +1558,7 @@ Every decision has a source and an approver. *Proposed* means the approver has n
 
 | # | Invariant |
 |---|---|
-| IW-1 | No content in workflow input, activity results, heartbeat details, search attributes, failures, logs, spans or metric labels (IWS-5, IWS-6, ING INT-8) |
+| IW-1 | No content in workflow input, activity results, heartbeat details, search attributes, failures, logs, spans or metric labels, and no tenant, tender, document or version id in a log field, a span attribute or a metric label (IWD-6, IWS-5, IWS-6, ING INT-8). The `key_unwrap` line is the one named exception |
 | IW-2 | Every read and write is an engine call; this repository has no data access of its own (IWD-3) |
 | IW-3 | Erasure never runs on, or waits for, the ingest queues (IWQ-2, ING WK-9) |
 | IW-4 | Nothing is fenced, erased or superseded before every workflow to be cancelled is closed (IWC-6, ING ST-4) |
@@ -1413,23 +1566,26 @@ Every decision has a source and an approver. *Proposed* means the approver has n
 | IW-6 | Every wake re-reads the row; a gone version ends quietly (IWH-8, §8.6) |
 | IW-7 | Every workflow change replays every recorded history (IWV-1, IWV-3) |
 | IW-8 | A cancelled workflow writes nothing on the way out (IWC-2) |
+| IW-9 | A tenant is purged only after IAM has answered `404` with the code `TENANT_NOT_FOUND` (§6.3, ING ID-38); a `404` with any other code is a refusal. Any other answer, or none, deletes nothing |
+| IW-10 | One metrics identity per process, set before the engine is built (IWD-10) |
 
 ### 21.2 Families
 
 | Family | Range | Concern |
 |---|---|---|
-| IWD | IWD-1 to IWD-8 | Layers (§3.3) |
-| IWB | IWB-1 to IWB-8 | Engine boundary (§4.5) |
+| IWD | IWD-1 to IWD-12 | Layers (§3.3) |
+| IWB | IWB-1 to IWB-9 | Engine boundary (§4.5) |
 | IWQ | IWQ-1 to IWQ-6 | Queues (§5.3) |
 | IWT | IWT-1 to IWT-5 | Determinism (§5.4) |
-| IWV | IWV-1 to IWV-6 | Versioning (§5.5) |
-| IWA | IWA-1 to IWA-9 | Activities (§5.6, §7.1) |
+| IWV | IWV-1 to IWV-7 | Versioning (§5.5) |
+| IWA | IWA-1 to IWA-11 | Activities (§5.6, §7.1) |
 | IWH | IWH-1 to IWH-9 | Holds and waits (§8.1) |
 | IWC | IWC-1 to IWC-9 | Cancellation (§8.4, §8.5) |
-| IWS | IWS-1 to IWS-10 | Security (§13) |
-| IWAL | IWAL-1 to IWAL-5 | Alerts (§14.5) |
-| EA | EA-1 to EA-10 | Asks of the engine (§4.7) |
-| D, LI, IOQ | D-1 to D-6, LI-1 to LI-14, IOQ-1 to IOQ-13 | Deviations, decisions, open questions |
+| IWE | IWE-1 to IWE-3 | Erase gate (§6.3) |
+| IWS | IWS-1 to IWS-12 | Security (§13) |
+| IWAL | IWAL-1 to IWAL-6 | Alerts (§14.5) |
+| EA | EA-1 to EA-11 | Asks of the engine (§4.7) |
+| D, LI, IOQ | D-1 to D-8, LI-1 to LI-19, IOQ-1 to IOQ-26 | Deviations, decisions, open questions |
 
 ---
 
@@ -1458,6 +1614,15 @@ Every decision has a source and an approver. *Proposed* means the approver has n
 | ID-26 | Tenant purge soak | §6.3 | Time-skipping |
 | J1, J2, J8 | Backstops, restart from the row, ledger replay | §8.1, §12.2 | Integration with the service |
 | OQ-3, OQ-38 | Own repository; CI/CD and patterns | §3.2, §16.8, D-1 | n/a |
+| ID-37, §17.2 | One namespace per service; admission by ServiceAccount and pod label | §13.5, §16.1 | Chart check; identity simulation |
+| ID-38 | IAM I-17 is checked before a tenant purge deletes | §6.3, IW-9 | Time-skipping: `proceed`, `wait`, `refuse` |
+| ID-39 | One `schedule_to_close` budget for `parse` | §5.6, IWA-10 | Workflow test; the "must equal" contract (IWH-9) |
+| ID-40 | The key-prefix check runs first, before any R&G call | §4.2, EA-11 | Real engine |
+| ID-41 | Activities pass the placement, never a scope token | §4.2, §9.3 | Contract; real engine |
+| ID-42 | Heartbeat and stop in the signature of every long function | IWB-8, EA-9 | Contract test |
+| ID-43 | `source_delete` runs on the erase deployment (a note in ING, deferred with promotion; the placement is proposed here) | §5.3, §6.4 | IWQ-2 test, when promotion is built |
+| DEP-4, DEP-8, DEP-9 | Database, observability and events only through the platform libraries | IWD-3, IWD-5, IWD-9, IWD-10 | Architecture tests (§17.4) |
+| §22.3 (ID-36) | The closed list of hold reasons | §8.2 | Unit: an unknown code alerts |
 
 ### 22.2 Responsibilities to tests
 
@@ -1484,6 +1649,7 @@ Every decision has a source and an approver. *Proposed* means the approver has n
 | 0.2 | 2026-12-10 | The repository is created: `git@github.com:BCBP-SOLUTIONS-FZC-LLC/llm-ingestion-workers.git`. Updated the header, §3.2 and §24 (slice 0 gating, critical path). No design change |
 | 0.3 | 2026-12-10 | **Synced with Ingestion LLD rev 0.10, HLD v0.36 and R&G LLD rev 2.190.** Parent design cited at rev 0.10 and every ING id re-checked (the two-workers decision is ING ID-31, WK-9; promotion is out of launch, ING D-7; the engine asks are adopted in ING §9.2). HLD cites moved to v0.36 lines; deviation D-1 and the repository decision are closed by HLD v0.36 (PR #8). The Worker Pool repository is cited by its new name `llm-retrieval-generation-workers` (the TL's rename is done on GitHub, 10 December 2026; the old URL redirects). The Worker Pool's own rename PR (#10), the re-pin PR (#9), R&G LLD rev 2.192 (PR #43) and HLD v0.37 (llm-hld-docs PR #9) are not merged, so this document still cites HLD v0.36 and R&G rev 2.190; re-cite when they merge |
 | 0.4 | 2026-12-10 | **Follows Ingestion LLD rev 0.12 (owner decisions).** The ingest role deletes Qdrant points only by point id inside its own unfinished version and has no S3 delete (ING WK-10, ID-32); the erase workflow runs no fence for tender and tenant scope, reads the tenant placement before the soak, waits for open erases and never cancels them (`list_open_work` returns `cancel_ids` and `wait_ids`; ING ID-33); workflow-id reuse is per workflow (ING ID-34); control-queue retries and the AL-6 rule (ING ID-35); the hold `source_throttled` and the closed hold list (ING ID-36). Cites HLD v0.36 and R&G LLD rev 2.190 until HLD v0.37 and R&G rev 2.192 merge |
+| 0.5 | 2026-12-16 | **Re-sync to Ingestion LLD rev 0.13 and the peers, with evidence for each open item (the owner's request).** *Sources:* HLD v0.40 (§5.4a, §5.7, §17.1, namespaces), ING rev 0.13 at `92083a0` (PR #2), WPL rev 0.24, R&G LLD rev 2.205, PEL, IAM PR #84, the Workflow Execution Service LLD, Tender's reply of 15 December. All 91 ING ids and 59 ING sections cited were checked by script against ING (one id, CFG-1, is defined in prose, not as a row); table columns, fences, cross-references and the 16 hold codes (equal to ING §22.3) were checked the same way. *Absorbed from ING:* ID-37 (namespace per service), ID-38 (IAM I-17 before a tenant purge: `erase_should_proceed` now answers `proceed`, `abandon`, `wait` or `refuse`; the `refuse` outcome and the `refused` end), ID-39 (one `schedule_to_close` for `parse`, IWA-10, D-8), ID-40 (EA-11), ID-41 (placement, not token), ID-42, ID-43 (`source_delete` on the erase queue), §22.3 (`tenant_collection_unresolved` no longer raised; tenant-level versions are not held). *Corrected:* the Ingestion Service namespace is `llm-ingestion`, not `llm-rag`; the `quarantine_version` argument order is `reason, stage, cause`; `EraseInput.not_before` and `PromotionInput.deadline` were used but not declared; the R&G routes per worker; the HLD cites that moved (§5.4a, §5.7). *Engine status:* §4.2a and the State table say what engine 0.2.0 has (6 of 28 functions). *Platform and the TL's rules:* IWD-3, IWD-5, IWD-9 and IWD-10 bring the TL's library rules and the metrics identity; §13.5 carries the key-service design, the audit line and the unplaced daily archive (IOQ-14). *Decisions with evidence, not decided:* the test doubles (LI-15), the parse budget number (LI-16), the IAM refusal (LI-17), the restore procedure (LI-18). *Open items:* IOQ-6 closed (deferred), IOQ-10 partly closed, IOQ-14 to IOQ-19 added; IOQ-1, 2, 3, 8, 9, 11 stay open because the Workflow Engine team, Platform or a measurement owns them. *After the R&G workers' review of 16 December:* the required checks are the six of the ruleset (verified on this repository) plus one approving review, with `Validate / Dependencies` running but not required; `engine-bump` starts manual only; the runbook ids RB-W1 to RB-W10 are this document's own; the codec server is not copied (Platform's, IOQ-5); WA-16, WB-3, WV-2, WV-5 and WQ-3 are cited as "extends". After a five-reviewer pass on 16 December 2026: activities of cancellable workflows wait for cancellation (IWA-11); a gate before every erase scope (IWE-1 to IWE-3); no tenant, tender, document or version id in a log field, a span or a label (IWD-6); closed lists and id patterns for what the engine returns (IWB-9); no patch moves a destructive command ahead of its gate (IWV-7); the codec encrypts payloads only (IWS-11); per-role credentials (IWS-12); EA-12 and LI-19 added; wording fixes. S4 to S6 are signed; the rest are not **Amended 17 December 2026, before any commit:** EA-12 (`mark_purge_refused`) dropped for launch by the owner, which makes the engine owner's signature on EA-1 to EA-11 current again; the owner's decisions recorded (IOQ-15 to IOQ-19 and LI-1 to LI-19, subject to the TL and to Platform on LI-18); `key_access_denied` added as the 17th hold code (IOQ-16; ING §22.3 amended, not built); §13.5 and IOQ-14 rewritten for Platform's new library (`platform-encryption-py` `0.1.0rc1`: public, synchronous, document key only); IOQ-21 (the binding row of a duplicate; closed the same day: Platform's LLD §4.4, §4.6, §8.4 say the original's row id) and IOQ-22 (the library's release) added; the cites to the Ingestion Service moved from the deleted branch to `main` at `cc9108f`. |
 
 ---
 
@@ -1495,22 +1661,25 @@ Estimates are not given: no person has estimated this work. The order follows IN
 
 | Slice | Content | Gating | Demonstrable at the end |
 |---|---|---|---|
-| 0 Skeleton | Into the created repository: `uv` workspace, `make ci` gates, architecture tests, the codec and failure converter, the fake engine, `worker.py` for both roles, the chart with both Deployments, the org's required checks | Repository created (2026-12-10); IOQ-12 | CI green; a worker of each role starts against a dev server and refuses to start without its codec key outside dev |
-| 1 Workflow skeleton | `IngestVersionWorkflow` against the fake engine; `version_state` and `gone`; first replay histories | EA-3, EA-6 | Time-skipping tests of every branch with a fake; replay in CI |
-| 2 Through parse | The engine pin; `admit_version` (pass-through), `resolve_collection`, `intake_checks`, `parse` with heartbeat and stop; timeout quarantine | ING slice 2; EA-1, EA-2, EA-9; IOQ-7 | A real version reaches `parsing` and parses; a killed pod resumes; the canary scan passes |
+| 0 Skeleton | Into the created repository: `uv` workspace, `make ci` gates, architecture tests (IWD-1 to IWD-12), the codec and failure converter, `worker.py` for both roles with one metrics identity (IWD-10), the chart with both Deployments, the org's required checks | Repository created (2026-12-10); IOQ-12. Needs no engine tag: the engine is pinned from slice 1 | CI green; a worker of each role starts against a Temporal dev server and refuses to start without its codec key outside dev |
+| 1 Workflow skeleton | `IngestVersionWorkflow` as far as `resolve_collection`, on the **real engine** for the six built functions (§4.2a) and scripted results for the rest (§17.1a); `version_state` and `gone`; first replay histories | EA-3, EA-6 (**built**); the engine pin (IOQ-19: a git revision until `engine-v0.2.0` exists); LI-15 | Time-skipping tests of every branch reached; a real version through `admit_version`, `resolve_collection` and `quarantine_version`; replay in CI |
+| 2 Through parse | The engine pin; `admit_version`, `resolve_collection` (with check 1 first, EA-11), `intake_checks`, `parse` with heartbeat, stop and the `schedule_to_close` budget (IWA-10); timeout quarantine | ING slice 2; EA-1, EA-2 (**built**), EA-9, EA-11 (not built); IOQ-7. ING ID-42 notes that ING slice 2 cannot close until this repository is picked up, which this document does | A real version reaches `parsing` and parses; a killed pod resumes; the canary scan passes |
 | 3 Chunk and enrich | `chunk`, `enrich` | ING slice 3 | Deterministic chunk sets through Temporal |
 | 4 First searchable document | `embed_store` (steps 1 to 11) | ING slice 4; ING OQ-33 | A fixture document to `indexed` through Temporal on the real engine |
 | 5 Lifecycle | The full hold loop, exempt holds, the bounds, admission (EA-4), supersession (EA-7) with `await_closed`, `ReindexVersionWorkflow` | ING slice 5 | Failure injection rows pass; fairness under a burst |
-| 6 Erasure | `EraseScopeWorkflow` for all three scopes, the soak, the quiescence loop (EA-5, EA-8); the erase worker's own identity | ING slice 6; IOQ-4, LI-7 | A purge during a parse ends at zero with two verifies; the identity simulation passes |
+| 6 Erasure | `EraseScopeWorkflow` for all three scopes, the soak, the IAM check (EA-8, ING ID-38), the quiescence loop (EA-5); the erase worker's own identity | ING slice 6; IOQ-4, LI-7; the IAM caller enabled for `llm-ingestion-workers-erase` (IAM PR #84, merged, disabled by default) | A purge during a parse ends at zero with two verifies; a tenant erase proceeds, waits and refuses on IAM's three answers; the identity simulation passes |
 | 7 Scanned lane | Parse timeouts and pod memory from the OCR benchmark | ING slice 7, OQ-5; IOQ-11 | Measured parse figures in `tuning.py` and the chart |
-| 8 Hardening and promotion | `PromotionCopyWorkflow` (out of launch, ING D-7; built later), load test, `patch-audit`, runbooks RB-W1 to RB-W6, the nightly replay | ING slice 8, D-7 | A promotion rehearsal against R&G; a rollout and a rollback in staging |
+| 8 Hardening and promotion | `PromotionCopyWorkflow` (out of launch, ING D-7; built later), load test, `patch-audit`, runbooks RB-W1 to RB-W10, the nightly replay | ING slice 8, ING D-7 | A promotion rehearsal against R&G; a rollout and a rollback in staging |
 
 ### 24.2 Critical path of answers from outside the team
 
 | Answer | Blocks | Owner |
 |---|---|---|
-| The engine asks EA-1 to EA-10 (IOQ-10) | Slices 1 to 6 against the real engine | Ingestion engine owner |
+| The engine asks not yet built: EA-5, EA-7 to EA-11 (IOQ-10), and the first `engine-v*` tag (IOQ-19) | Slices 2 to 6 against the real engine; EA-1 to EA-4 and EA-6 are built | Ingestion engine owner, TL |
 | Kubernetes namespace, IRSA roles, logins, CI secrets and branch rules in the created repository (ING OQ-2, IOQ-4) | Slice 0 in CI; slice 6 identity | Platform |
-| Temporal namespace, certificates, authorizer, Worker Deployments (IOQ-1, IOQ-2, IOQ-8) | Any deployment | Workflow Engine team |
+| Temporal namespace, certificates, authorizer, Worker Deployments (IOQ-1, IOQ-2, IOQ-8) | Any deployment | Cluster operator (Platform); the Workflow Engine team answered for the pattern (§18) |
 | The OCR benchmark (ING OQ-5) | Slice 7 | Ingestion, Platform |
-| The written repository decision (IOQ-12) | Sign-off | TL |
+| A real S3 bucket, and the ledger bucket with Object Lock (ING OQ-23) | The S3 steps of slices 2, 4 and 6, which are proven on no emulator (LI-15) | Platform |
+| Platform Security's eight criteria for production decrypt (PEL PE-OQ-11), and Tender adopting Platform's document key and context encoding (IOQ-23, §13.5) | Production decrypt for the ingest worker | Platform Security, Platform, Tender |
+| Platform's confirmation of the restore order (LI-18, IOQ-17); the owner's decisions of 17 December 2026 on LI-15 and IOQ-15 to IOQ-18 are recorded | The restore procedure | Platform |
+| A reviewer and an approver named (ING D-0); sign-off | Sign-off of this document | TL |
