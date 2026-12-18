@@ -1,0 +1,152 @@
+# promtool unit tests of llm-ingestion-workers.rules.yml. The input series are written by hand, in
+# the shape the real scrapes have (names and labels checked on them), so these prove the rule
+# expressions and thresholds, not that an alert fires in staging.
+rule_files:
+  - ../llm-ingestion-workers.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: a non-determinism error pages, a task failure of another kind does not
+    interval: 1m
+    input_series:
+      - series: 'temporal_workflow_task_execution_failed{service="llm-ingestion-workers",failure_reason="NonDeterminismError",task_queue="llm-ingestion",workflow_type="IngestVersionWorkflow"}'
+        values: '0 0 0 1 1 1 1 1'
+      - series: 'temporal_workflow_task_execution_latency_count{service="llm-ingestion-workers",task_queue="llm-ingestion",workflow_type="IngestVersionWorkflow"}'
+        values: '0+100x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: IWAL1NonDeterminism
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: IWAL1NonDeterminism
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-1, severity: page, runbook: RB-W1, task_queue: llm-ingestion, workflow_type: IngestVersionWorkflow}
+            exp_annotations:
+              summary: A workflow replayed differently from its history
+              description: A workflow task failed with a non-determinism error. Do not roll forward; see RB-W1.
+  - name: more than one percent of workflow tasks failing pages, one in a thousand does not
+    interval: 1m
+    input_series:
+      - series: 'temporal_workflow_task_execution_failed{service="llm-ingestion-workers",failure_reason="WorkflowError",task_queue="llm-ingestion"}'
+        values: '0+2x12'
+      - series: 'temporal_workflow_task_execution_latency_count{service="llm-ingestion-workers",task_queue="llm-ingestion"}'
+        values: '0+100x12'
+      - series: 'temporal_workflow_task_execution_failed{service="llm-ingestion-workers",failure_reason="WorkflowError",task_queue="llm-ingestion-erase"}'
+        values: '0+1x12'
+      - series: 'temporal_workflow_task_execution_latency_count{service="llm-ingestion-workers",task_queue="llm-ingestion-erase"}'
+        values: '0+1000x12'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: IWAL1WorkflowTaskFailures
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-1, severity: page, runbook: RB-W1, task_queue: llm-ingestion}
+            exp_annotations:
+              summary: More than 1 percent of workflow tasks fail
+              description: Workflow task failures above 1 percent over 10 minutes on a queue; see RB-W1.
+  - name: a slow control queue tickets after 10 minutes and pages after 30; a slow work queue does not
+    interval: 1m
+    input_series:
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion-control",le="10000"}'
+        values: '0+0x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion-control",le="100000"}'
+        values: '0+60x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion-control",le="+Inf"}'
+        values: '0+60x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion",le="10000"}'
+        values: '0+0x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion",le="100000"}'
+        values: '0+60x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion",le="+Inf"}'
+        values: '0+60x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: IWAL2ControlQueueNotServed
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: IWAL2ControlQueueNotServed
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-2, severity: ticket, runbook: RB-W3, task_queue: llm-ingestion-control}
+            exp_annotations:
+              summary: A control queue waits more than 30 s at p95
+              description: Schedule-to-start p95 on a control queue is above 30000 ms for 10 minutes; see RB-W3.
+      - eval_time: 25m
+        alertname: IWAL2ControlQueueNotServedPage
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: IWAL2ControlQueueNotServedPage
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-2, severity: page, runbook: RB-W3, task_queue: llm-ingestion-control}
+            exp_annotations:
+              summary: A control queue has waited more than 30 s at p95 for 30 minutes
+              description: As IWAL2ControlQueueNotServed, past 30 minutes; see RB-W3.
+  - name: a fast control queue does not alert
+    interval: 1m
+    input_series:
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion-control",le="100"}'
+        values: '0+60x60'
+      - series: 'temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue="llm-ingestion-control",le="+Inf"}'
+        values: '0+60x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: IWAL2ControlQueueNotServed
+        exp_alerts: []
+  - name: a queue with zero pollers pages after 5 minutes, and a queue with no series at all too
+    interval: 1m
+    input_series:
+      - series: 'temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion-erase"}'
+        values: '0x20'
+      - series: 'temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion-erase-control"}'
+        values: '3x20'
+      - series: 'temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion"}'
+        values: '3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: IWAL4NoPoller
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion-erase}
+            exp_annotations:
+              summary: A queue has no poller
+              description: No activity poller on a queue for 5 minutes; see RB-W3.
+      - eval_time: 10m
+        alertname: IWAL4IngestControlQueueAbsent
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion-control, service: llm-ingestion-workers, poller_type: activity_task}
+            exp_annotations:
+              summary: No worker reports a poller on llm-ingestion-control
+              description: The queue has no poller series for 5 minutes; see RB-W3.
+      - eval_time: 10m
+        alertname: IWAL4IngestQueueAbsent
+        exp_alerts: []
+  - name: a refused erase tickets
+    interval: 1m
+    input_series:
+      - series: 'llm_ingestion_workers_workflow_ends_total{workflow="erase",end="refused"}'
+        values: '0 0 0 1 1 1'
+      - series: 'llm_ingestion_workers_workflow_ends_total{workflow="erase",end="erased"}'
+        values: '0 1 2 3 4 5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: IWAL6EraseRefused
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: IWAL6EraseRefused
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
+            exp_annotations:
+              summary: An erase ended refused or held and deleted nothing
+              description: The gate refused or held, the id did not match the input, or the scope is not built; see RB-W8.
+  - name: a held erase tickets too
+    interval: 1m
+    input_series:
+      - series: 'llm_ingestion_workers_workflow_ends_total{workflow="erase",end="held"}'
+        values: '0 0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: IWAL6EraseRefused
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: IWAL6EraseRefused
+        exp_alerts:
+          - exp_labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
+            exp_annotations:
+              summary: An erase ended refused or held and deleted nothing
+              description: The gate refused or held, the id did not match the input, or the scope is not built; see RB-W8.

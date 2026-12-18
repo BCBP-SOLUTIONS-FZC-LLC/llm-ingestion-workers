@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Local push gate: the architecture rules, and the chart when it changed.
+# Branch deletions skip it; `git push --no-verify` bypasses it.
+set -euo pipefail
+
+zero=0000000000000000000000000000000000000000
+push=false
+while read -r _ local_sha _ _; do
+  [ "$local_sha" = "$zero" ] || push=true
+done
+$push || exit 0
+
+echo "[pre-push] running the architecture rules (make arch)..."
+make arch
+
+if git diff --name-only @{upstream}.. 2>/dev/null | grep -q '^deploy/'; then
+  echo "[pre-push] the chart changed: make chart-check..."
+  make chart-check
+fi

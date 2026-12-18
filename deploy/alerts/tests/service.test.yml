@@ -1,0 +1,75 @@
+# promtool unit tests of llm-ingestion-service.rules.yml; input series written by hand (see
+# workers.test.yml for what that does and does not prove).
+rule_files:
+  - ../llm-ingestion-service.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: AL-2 a quota refusal and an at-once hold alert, a normal hold does not
+    interval: 1m
+    input_series:
+      - series: 'llm_ingestion_workers_hold_waits_total{code="gateway_quota",stage="embed"}'
+        values: '0 0 1 1 1 1'
+      - series: 'llm_ingestion_workers_hold_waits_total{code="rg_unavailable",stage="intake"}'
+        values: '0 5 10 15 20 25'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AL2HoldRefusalOrAtOnce
+        exp_alerts:
+          - exp_labels: {alert_id: AL-2, severity: ticket, runbook: ING RB-1, code: gateway_quota}
+            exp_annotations:
+              summary: A hold the workers alert on at once
+              description: A quota or residency refusal, a refused key-service credential, a collection that is not resolved, or an unclassified hold. Find the dependency from the code; RB-W10 here, ING RB-1.
+  - name: AL-3 a contract quarantine tickets, five in 10 minutes page, a document one does not
+    interval: 1m
+    input_series:
+      - series: 'llm_ingestion_workers_quarantine_total{class="contract",reason="input_contract_violation"}'
+        values: '0 1 2 3 4 5 6 6'
+      - series: 'llm_ingestion_workers_quarantine_total{class="document",reason="unsupported_format"}'
+        values: '0 10 20 30 40 50 60 70'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AL3ContractQuarantine
+        exp_alerts:
+          - exp_labels: {alert_id: AL-3, severity: ticket, runbook: ING RB-2, reason: input_contract_violation}
+            exp_annotations:
+              summary: A version was quarantined for a contract violation
+              description: Read the quarantine row and tell the peer that owns the contract.
+      - eval_time: 3m
+        alertname: AL3ContractQuarantineRepeated
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: AL3ContractQuarantineRepeated
+        exp_alerts:
+          - exp_labels: {alert_id: AL-3, severity: page, runbook: ING RB-2}
+            exp_annotations:
+              summary: Five contract quarantines in 10 minutes
+              description: A peer is sending something the contract does not allow.
+  - name: AL-6 the first timeout tickets
+    interval: 1m
+    input_series:
+      - series: 'llm_ingestion_workers_cancel_ack_timeouts_total{workflow="EraseScopeWorkflow"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AL6CancelNotAcknowledged
+        exp_alerts:
+          - exp_labels: {alert_id: AL-6, severity: ticket, runbook: ING RB-4}
+            exp_annotations:
+              summary: A cancel got no acknowledgement within 60 s
+              description: The erase or the supersession waits and sends the cancel again; see RB-W3 here and ING RB-4.
+  - name: AL-8 an erase still retrying after a day tickets, one that began 12 hours ago does not
+    interval: 10m
+    input_series:
+      - series: 'llm_ingestion_workers_hold_waits_total{code="qdrant_unavailable",stage="erase"}'
+        values: '0+1x200'
+    alert_rule_test:
+      - eval_time: 12h
+        alertname: AL8EraseStillRetrying
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: AL8EraseStillRetrying
+        exp_alerts:
+          - exp_labels: {alert_id: AL-8, severity: ticket, runbook: ING RB-6}
+            exp_annotations:
+              summary: An erase has been held or retrying for about a day
+              description: Open the erase workflow and the ledger; RB-W10 here names what holds it, ING RB-6 the redrive.

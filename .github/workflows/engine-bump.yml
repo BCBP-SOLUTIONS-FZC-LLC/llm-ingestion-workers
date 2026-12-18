@@ -1,0 +1,271 @@
+# The engine-bump pull request (Ingestion Workers LLD 4.6, H-8).
+#
+# When the engine repository has a newer `engine-v*` tag than the one `ingestion/pyproject.toml` pins, this opens a
+# pull request that moves the pin, re-locks, copies the engine's recorded API shape, and runs the architecture and test checks (the contract and replay
+# suites join them when they exist), whose result goes in the pull request. It never merges: a person reviews it, because a breaking
+# engine change (a new error, a changed signature) must not reach a worker unnoticed. A red result is the point.
+#
+# Three jobs, so that code from the new engine never runs where a push token exists:
+#   prepare : finds the tag, moves the pin, uploads the three changed files (GO_PRIVATE_TOKEN to read the engine;
+#             ENGINE_BUMP_TOKEN only to ask whether the branch exists; no engine code runs)
+#   check   : runs the new engine's tests on those files (GO_PRIVATE_TOKEN to install it; no push token)
+#   open-pr : a clean checkout, the three files, a commit with no hooks and the push (ENGINE_BUMP_TOKEN; no engine code)
+#
+# NOT RUN YET. It needs the secret ENGINE_BUMP_TOKEN (a token that can push a branch and open a pull request in THIS
+# repository, and nothing else; a pull request opened with the default GITHUB_TOKEN does not start the required
+# checks). Run it once by hand (Actions > Engine bump > Run workflow) before trusting it.
+name: Engine bump
+
+"on":
+  # The schedule is off until the workflow has been run once by hand (it never has). The pin is a local path until
+  # the owner creates the first engine tag (engine-v0.2.0, Ingestion Workers LLD 4.6); until then this fails at "Find the newest engine tag".
+  # Turn the schedule on (cron '17 5 * * 1-5') after that first run.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Engine tag to bump to (default: the newest engine-v* tag)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-bump
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  ENGINE_REPO: BCBP-SOLUTIONS-FZC-LLC/llm-ingestion
+
+jobs:
+  prepare:
+    name: Move the engine pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      go: ${{ steps.tag.outputs.bump == 'true' && steps.exists.outputs.skip != 'true' }}
+      current: ${{ steps.tag.outputs.current }}
+      latest: ${{ steps.tag.outputs.latest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Engine git access
+        # the token is read from the environment of the step that fetches; nothing is written to disk
+        run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; echo password=\${GO_PRIVATE_TOKEN}; }; f"
+
+      - name: Find the newest engine tag
+        id: tag
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+          WANTED: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          current=$(grep -oE 'tag = "engine-v[0-9]+\.[0-9]+\.[0-9]+"' ingestion/pyproject.toml | grep -oE 'engine-v[0-9.]+')
+          if [ -n "$WANTED" ]; then
+            latest="$WANTED"
+          else
+            latest=$(git ls-remote --tags --refs "ssh://git@github.com/${ENGINE_REPO}.git" 'engine-v*' \
+              | sed 's#.*refs/tags/##' | sort -V | tail -1)
+          fi
+          pattern='^engine-v[0-9]+\.[0-9]+\.[0-9]+$'
+          if ! [[ "$current" =~ $pattern ]] || ! [[ "$latest" =~ $pattern ]]; then
+            echo "not an engine release tag: '$current' / '$latest'"; exit 1
+          fi
+          echo "pinned: $current, newest: $latest"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          newer=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)
+          if [ -z "$latest" ] || [ "$latest" = "$current" ] || [ "$newer" != "$latest" ]; then
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bump=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stop if a bump branch exists already
+        id: exists
+        if: steps.tag.outputs.bump == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_BUMP_TOKEN }}
+          LATEST: ${{ steps.tag.outputs.latest }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then echo "ENGINE_BUMP_TOKEN is not set"; exit 1; fi
+          if gh api "repos/${GITHUB_REPOSITORY}/branches/bump/${LATEST}" >/dev/null 2>&1; then
+            echo "bump/${LATEST} exists: nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up uv
+        if: steps.tag.outputs.bump == 'true' && steps.exists.outputs.skip != 'true'
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: '0.13.6'
+          python-version: '3.15.2'
+
+      - name: Move the pin
+        if: steps.tag.outputs.bump == 'true' && steps.exists.outputs.skip != 'true'
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+          CURRENT: ${{ steps.tag.outputs.current }}
+          LATEST: ${{ steps.tag.outputs.latest }}
+        run: |
+          set -euo pipefail
+          sed -i "s/tag = \"${CURRENT}\"/tag = \"${LATEST}\"/" ingestion/pyproject.toml
+          uv lock
+          rm -rf .cache/engine-tag
+          git clone --quiet --depth 1 --branch "$LATEST" "ssh://git@github.com/${ENGINE_REPO}.git" .cache/engine-tag
+          mkdir -p ingestion/tests/contract
+          cp .cache/engine-tag/src/ingestion/engine/api_snapshot.json ingestion/tests/contract/engine_api_snapshot.json
+          git diff --stat
+
+      - name: Keep the three changed files
+        if: steps.tag.outputs.bump == 'true' && steps.exists.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          # exactly these three may change; anything else is a fault
+          [ "$(git status --porcelain | grep -vc '^ M \(ingestion/pyproject.toml\|uv.lock\|ingestion/tests/contract/engine_api_snapshot.json\)$' || true)" = "0" ] \
+            || { echo "unexpected changes"; git status --porcelain; exit 1; }
+          mkdir -p "$RUNNER_TEMP/bump"
+          cp --parents ingestion/pyproject.toml uv.lock ingestion/tests/contract/engine_api_snapshot.json "$RUNNER_TEMP/bump/"
+
+      - name: Upload the three files
+        if: steps.tag.outputs.bump == 'true' && steps.exists.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bump-files
+          path: ${{ runner.temp }}/bump
+          retention-days: 3
+
+  check:
+    name: Check the new engine
+    needs: prepare
+    if: needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Download the three files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bump-files
+          path: bump
+
+      - name: Apply the three files
+        run: |
+          set -euo pipefail
+          cp -r bump/. .
+          rm -rf bump
+
+      - name: Engine git access
+        run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; echo password=\${GO_PRIVATE_TOKEN}; }; f"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: '0.13.6'
+          python-version: '3.15.2'
+
+      - name: Install the new engine
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+        run: uv sync --locked --group dev
+
+      # No push token in this job: it runs the new engine's code (the tests), as validate-test.yml does.
+      - name: Check
+        run: |
+          set -uo pipefail
+          {
+            echo "### Checks against the new engine tag"
+            for target in arch test; do
+              if make "$target" > "check-$target.log" 2>&1; then
+                echo "- \`make $target\`: pass"
+              else
+                echo "- \`make $target\`: **FAIL** (read this job's log)"
+              fi
+            done
+          } > "$RUNNER_TEMP/checks.md"
+          cat "$RUNNER_TEMP/checks.md"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bump-checks
+          path: ${{ runner.temp }}/checks.md
+          retention-days: 3
+
+  open-pr:
+    name: Open the pull request
+    needs: [prepare, check]
+    if: always() && needs.prepare.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # no engine code runs in this job: a clean checkout, the three files, a commit and a push
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the three files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bump-files
+          path: bump
+
+      - name: Download the check result
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bump-checks
+          path: checks
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_BUMP_TOKEN }}
+          CURRENT: ${{ needs.prepare.outputs.current }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
+        run: |
+          set -euo pipefail
+          pattern='^engine-v[0-9]+\.[0-9]+\.[0-9]+$'
+          [[ "$LATEST" =~ $pattern ]] && [[ "$CURRENT" =~ $pattern ]] || { echo "not a release tag"; exit 1; }
+          cp -r bump/. .
+          rm -rf bump
+          git config user.name "engine-bump"
+          git config user.email "engine-bump@users.noreply.github.com"
+          git checkout -b "bump/${LATEST}"
+          git add ingestion/pyproject.toml uv.lock ingestion/tests/contract/engine_api_snapshot.json
+          # only the three files may be in the commit
+          if [ "$(git diff --cached --name-only | wc -l)" -gt 3 ] || [ -n "$(git status --porcelain | grep -v '^[AM]  ' || true)" ]; then
+            echo "unexpected changes in the workspace; not opening a pull request"; exit 1
+          fi
+          git -c core.hooksPath=/dev/null commit --no-verify -m "chore: bump the engine pin from ${CURRENT} to ${LATEST}"
+          # the token goes in a header for this one push, never into the remote URL or .git/config
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::${auth}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+            push "https://github.com/${GITHUB_REPOSITORY}.git" "bump/${LATEST}"
+          {
+            echo "Moves the engine pin from \`${CURRENT}\` to \`${LATEST}\` (Ingestion Workers LLD 4.6)."
+            echo
+            cat checks/checks.md 2>/dev/null || echo "The checks did not run: read the job log."
+            echo
+            echo "**A person finishes this.** What a bump needs beyond the pin: update the adapter (\`activities/engine_api.py\`) for any new error or signature the contract diff shows; re-run \`make ci\` and \`make real-engine-test\`; update the Ingestion Workers LLD (revision, change log), \`CHANGELOG.md\` and the engine-port ADR. A red check here is the contract test doing its job."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "bump/${LATEST}" \
+            --title "Bump the engine to ${LATEST}" --body-file "$RUNNER_TEMP/body.md"

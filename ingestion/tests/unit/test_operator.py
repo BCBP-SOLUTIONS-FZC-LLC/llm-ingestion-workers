@@ -1,0 +1,133 @@
+"""W5.9: the operator commands that need no Temporal server (LLD 14.7, ING SEC-17).
+
+What a refusal, the audit record and the command line do is proven here. The commands against a
+real namespace with the search attributes are ``tests/integration/test_operator_real.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+
+import pytest
+
+from llm_ingestion_workers.operator import cli, commands
+from llm_ingestion_workers.operator.audit import AuditLog
+
+V = str(uuid.uuid4())
+
+
+def lines(path: Path) -> list[dict[str, object]]:
+    return [json.loads(x) for x in path.read_text().splitlines()]
+
+
+def test_a_record_is_one_json_line_with_ids_and_codes_only(tmp_path: Path) -> None:
+    f = tmp_path / "audit"
+    log = AuditLog(str(f), actor="alice")
+    log.write("cancel", "ok", workflow_id="ingest:x:0", count=2, workflow_ids=["a", "b"])
+    log.write("held", "ok", reason="rg_unavailable")
+    first, second = lines(f)
+    assert first["actor"] == "alice" and first["command"] == "cancel" and first["count"] == 2
+    assert first["workflow_ids"] == ["a", "b"] and "at" in first
+    assert second["reason"] == "rg_unavailable"
+    assert oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+@pytest.mark.parametrize("bad", [{"k": b"bytes"}, {"k": {"a": 1}}, {"k": [1, 2]}, {"k": None}])
+def test_a_value_that_could_carry_content_is_refused(
+    tmp_path: Path, bad: dict[str, object]
+) -> None:
+    with pytest.raises(TypeError):
+        AuditLog(str(tmp_path / "audit")).write("held", "ok", **bad)  # type: ignore[arg-type]
+    assert not (tmp_path / "audit").exists()
+
+
+def test_the_record_goes_to_standard_output_for_a_dash(capsys: pytest.CaptureFixture[str]) -> None:
+    AuditLog("-", actor="bob").write("held", "ok", reason="r")
+    assert json.loads(capsys.readouterr().out)["actor"] == "bob"
+
+
+async def test_held_refuses_a_reason_that_is_not_on_the_closed_list(tmp_path: Path) -> None:
+    f = tmp_path / "audit"
+    with pytest.raises(commands.Refused):
+        await commands.held(None, AuditLog(str(f)), 'x" OR 1=1')  # type: ignore[arg-type]
+    (rec,) = lines(f)
+    assert rec["result"] == "refused" and "OR" not in json.dumps(rec), "the value is never echoed"
+
+
+@pytest.mark.parametrize("wid", ["", "ingest:x:0", f"erase:galaxy:{V}", f"ingest:{V}", "any"])
+async def test_cancel_refuses_an_id_that_is_not_an_ingest_reindex_promotion_or_erase(
+    tmp_path: Path, wid: str
+) -> None:
+    f = tmp_path / "audit"
+    with pytest.raises(commands.Refused):
+        await commands.cancel(None, AuditLog(str(f)), wid)  # type: ignore[arg-type]
+    assert lines(f)[0]["result"] == "refused"
+
+
+@pytest.mark.parametrize("confirm", [None, "", f"erase:tender:{uuid.uuid4()}"])
+async def test_an_erase_is_not_cancelled_without_its_id_repeated(
+    tmp_path: Path, confirm: str | None
+) -> None:
+    f = tmp_path / "audit"
+    with pytest.raises(commands.Refused):
+        await commands.cancel(None, AuditLog(str(f)), f"erase:tender:{V}", confirm)  # type: ignore[arg-type]
+    assert [r["result"] for r in lines(f)] == ["refused"]
+
+
+def test_restart_is_recorded_and_says_it_is_not_built(tmp_path: Path) -> None:
+    f = tmp_path / "audit"
+    with pytest.raises(commands.NotBuilt, match="not built"):
+        commands.restart(AuditLog(str(f)), V)
+    (rec,) = lines(f)
+    assert (rec["result"], rec["document_version_id"]) == ("not_built", V)
+
+
+def test_restart_refuses_what_is_not_a_version_id(tmp_path: Path) -> None:
+    with pytest.raises(commands.Refused):
+        commands.restart(AuditLog(str(tmp_path / "audit")), "../etc")
+
+
+async def test_the_command_line_runs_patch_audit_with_an_empty_registry_and_no_server(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f = tmp_path / "audit"
+    assert await cli.run(["--audit-file", str(f), "patch-audit"]) == 0
+    assert "no patches registered" in capsys.readouterr().out
+    assert [r["result"] for r in lines(f)] == ["requested", "ok"]
+
+
+async def test_patch_audit_reports_a_call_that_skips_the_registry(tmp_path: Path) -> None:
+    (tmp_path / "w.py").write_text("from temporalio import workflow\nworkflow.patched('x')\n")
+    report = await commands.patch_audit(
+        None, AuditLog(str(tmp_path / "audit")), {}, workflows_dir=tmp_path
+    )
+    assert report.problems and report.removable == []
+
+
+async def test_patch_audit_reports_a_registered_patch_with_no_time(tmp_path: Path) -> None:
+    from llm_ingestion_workers.workflows import names, patches
+
+    (tmp_path / "w.py").write_text("from p import patched\nif patched('x'):\n    pass\n")
+    registry = {"x": patches.Patch("x", names.INGEST_WORKFLOW, "why", "no open one")}
+    report = await commands.patch_audit(
+        None, AuditLog(str(tmp_path / "audit")), registry, workflows_dir=tmp_path
+    )
+    assert report.problems == ["no introduced time: x"]
+
+
+def test_the_command_line_needs_a_place_for_the_audit_record(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as e:
+        cli.parser().parse_args(["held", "--reason", "x"])
+    assert e.value.code == 2
+    assert "--audit-file" in capsys.readouterr().err
+
+
+async def test_the_command_line_ends_restart_with_exit_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert await cli.run(["--audit-file", str(tmp_path / "a"), "restart", V]) == 1
+    assert "not built" in capsys.readouterr().err

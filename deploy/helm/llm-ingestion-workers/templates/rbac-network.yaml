@@ -1,0 +1,32 @@
+{{- /* Two identities, never one (Ingestion Workers LLD 13.5): each role has its own ServiceAccount (and IRSA role) and its own NetworkPolicy. */ -}}
+{{- range .Values.roles }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .serviceAccount.name }}
+  namespace: {{ $.Values.namespace }}
+  {{- if .serviceAccount.irsaRoleArn }}
+  annotations: { eks.amazonaws.com/role-arn: {{ .serviceAccount.irsaRoleArn | quote }} }
+  {{- end }}
+automountServiceAccountToken: false
+---
+# Ingress only for probes and metrics scraping. Egress is DNS plus the rules set for this role: a role
+# with none set reaches nothing else, so a missing rule fails closed (values.yaml says what to allow).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: llm-ingestion-workers-{{ .name }}, namespace: {{ $.Values.namespace }} }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: llm-ingestion-workers, llm.bcbp/role: {{ .name }} } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8080 }, { port: 9464 }]
+      {{- with $.Values.networkPolicy.ingressFrom }}
+      from: {{ toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    - ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    {{- with (index $.Values.networkPolicy.egress .name) }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

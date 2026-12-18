@@ -1,0 +1,6 @@
+apiVersion: v2
+name: llm-ingestion-workers
+description: "The Ingestion Workers (Temporal workers over the Ingestion Service engine), one Deployment per work queue"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,77 @@
+# Defaults are the Ingestion Workers LLD's starting values (section 13.3, 13.5, 16.1); every number is
+# a design default, to be measured. Secrets never appear here: they come from the platform secret
+# store through the secret names below, one set per role (IWS-12).
+image:
+  repository: ghcr.io/bcbp-solutions-fzc-llc/llm-ingestion-workers
+  tag: ""            # required; also the Worker Deployment build id, which carries the engine tag (IWV-5)
+  pullPolicy: IfNotPresent
+
+namespace: llm-ingestion-workers
+
+temporal:
+  address: ""        # required
+  namespace: ""      # required, llm-ingestion-<env> (IOQ-1)
+
+# Non-secret settings passed to every pod as they are. The fixed entries of the Deployment come
+# last and win on a duplicate name.
+env:
+  APP_ENV: prod
+  OBSERVABILITY_DOMAIN: llm
+  ENABLE_METRICS: "true"
+  PG_BOUNCER_MODE: "true"
+
+# One Deployment per work queue. Nothing below is shared between the roles except the image:
+# the ServiceAccount, the secret, the Temporal client certificate and the codec key are per role,
+# so no pod can read the other role's credentials (Ingestion Workers LLD 13.5, IWS-12).
+roles:
+  - name: ingest
+    queue: llm-ingestion
+    serviceAccount: { name: llm-ingestion-workers-ingest, irsaRoleArn: "" }
+    secretName: llm-ingestion-workers-ingest-secrets            # DATABASE_URL, KEY_SERVICE_TOKEN, ...
+    temporalTlsSecretName: llm-ingestion-workers-ingest-temporal-tls   # tls.crt and tls.key
+    codecKey: { secretName: llm-ingestion-workers-ingest-codec-key, keyId: "" }   # keyId required, for example k1
+    minReplicas: 2
+    maxReplicas: 10
+    maxConcurrentActivities: 1       # one parse per pod (ING WK-5)
+    queuedActivitiesPerPod: 1
+    resources: { requests: { cpu: "2", memory: 8Gi }, limits: { memory: 8Gi } }   # to be measured (ING WK-5); request = limit: no swap
+    scratch: { medium: Memory, sizeLimit: 4Gi }                                   # the parse tmpfs, mounted at /scratch; to be measured
+    parseRuntimeClassName: ""        # a stronger sandbox runtime (gVisor, a micro-VM) is a value, not a redesign (ING OQ-34)
+  - name: erase
+    queue: llm-ingestion-erase
+    serviceAccount: { name: llm-ingestion-workers-erase, irsaRoleArn: "" }
+    secretName: llm-ingestion-workers-erase-secrets
+    temporalTlsSecretName: llm-ingestion-workers-erase-temporal-tls
+    codecKey: { secretName: llm-ingestion-workers-erase-codec-key, keyId: "" }
+    minReplicas: 1
+    maxReplicas: 2
+    maxConcurrentActivities: 20
+    queuedActivitiesPerPod: 20
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 1Gi } }
+    scratch: { medium: "", sizeLimit: 256Mi }
+    parseRuntimeClassName: ""
+
+worker:
+  maxConcurrentControlActivities: 8
+  maxConcurrentWorkflowTasks: 16
+  shutdownGraceSeconds: 300
+  terminationMarginSeconds: 60
+
+podMonitor:
+  enabled: false     # needs the Prometheus Operator CRDs; turn on per environment (IOQ-20: whether Platform scrapes)
+  interval: 30s
+
+autoscaling:
+  enabled: false     # on where the platform's KEDA Temporal scaler exists (Ingestion Workers LLD 16.3)
+  kedaTemporalScaler: ""   # required when enabled
+
+# Closed by default: a role reaches only DNS until its egress rules are set. Platform has not named
+# its peers' labels yet (ING OQ-16), so no rule is guessed here. The destinations to allow (Ingestion Workers LLD 13.5):
+#   ingest: Temporal, PgBouncer, Valkey, Qdrant, S3, the key service, the Gateway, R&G, the Domain Profile Service
+#   erase:  Temporal, PgBouncer, Valkey, Qdrant, S3, R&G, IAM
+# Each list holds standard NetworkPolicy egress rules.
+networkPolicy:
+  ingressFrom: []    # who may scrape the two metric ports and probe; empty means any pod in the cluster
+  egress:
+    ingest: []
+    erase: []

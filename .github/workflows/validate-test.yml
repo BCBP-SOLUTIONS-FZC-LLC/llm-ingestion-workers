@@ -1,0 +1,94 @@
+# Reusable workflow: test gate.
+# Unit, architecture and integration tests (a real Temporal dev server) in ONE coverage run, then the
+# 95 percent gate. Called by ci.yml and release.yml. The real-engine tier (the real stack and the
+# peers) runs on a developer machine and later as its own job (`make real-engine-test`, row W1.x).
+#
+# Needs the engine pin by tag (row W1.1): until then `uv sync --locked` cannot find the local path
+# engine on a runner.
+name: Validate / Test
+
+"on":
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check out (leave empty to use the caller ref)'
+        type: string
+        required: false
+        default: ''
+    secrets:
+      CI_REPO_READ_TOKEN:
+        required: false
+      GO_PRIVATE_TOKEN:
+        required: true
+    outputs:
+      pct:
+        description: 'Total statement coverage percentage'
+        value: ${{ jobs.test.outputs.pct }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  # The Temporal dev server is downloaded on first use; the cache below keeps it between runs.
+  TEMPORAL_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/temporal
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pct: ${{ steps.gate.outputs.pct }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Engine git access
+        # the credential helper reads the token from the environment of the step that fetches (uv sync);
+        # nothing is written to disk and later steps (the tests, which run this branch's code) do not get the token
+        run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; echo password=\${GO_PRIVATE_TOKEN}; }; f"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: '0.13.6'
+          python-version: '3.15.2'
+
+      - name: Install dependencies (uv sync from uv.lock)
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+        run: uv sync --locked
+
+      - name: Cache the Temporal dev server
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/temporal
+          key: temporal-dev-server-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            temporal-dev-server-${{ runner.os }}-
+
+      # Blocking gate: the whole suite in ONE coverage run, then the floor.
+      - name: Tests (coverage)
+        run: make test-ci
+
+      - name: Coverage threshold gate (95 percent)
+        id: gate
+        env:
+          COVERAGE_THRESHOLD: 95
+        run: bash .github/scripts/coverage-gate.sh
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-report-${{ github.sha }}
+          path: coverage.xml
+          if-no-files-found: ignore
+          retention-days: 30
