@@ -42,11 +42,13 @@ make help             # every target
 
 ## The engine
 
-The engine is a **local path dependency** for now: `../llm-ingestion-service` in
-`ingestion/pyproject.toml`, because the tag `engine-v0.2.0` (Ingestion Workers LLD 4.6) does not exist
-yet. Clone `llm-ingestion` next to this repository. `make docker-build` passes that checkout to the
-build as a named context. When the tag exists the pin moves to git and the Dockerfile fetches the
-engine with a BuildKit secret (row W1.1).
+The engine is pinned by the annotated git tag `engine-v0.3.0` of `llm-ingestion` in
+`ingestion/pyproject.toml` (Ingestion Workers LLD 4.6); `uv.lock` records its commit and
+`make engine-pin-check` proves the tag peels to it. `uv sync` fetches the private repository over
+ssh, so it needs your GitHub ssh access. `make docker-build` passes `GO_PRIVATE_TOKEN`, when set, to
+the build as the BuildKit secret `gh_token` (never written to a layer). The integration tests also need
+a checkout of `llm-ingestion` for its migration script (`INGESTION_SERVICE_DIR`, default the sibling
+folder); see `CONTRIBUTING.md`.
 
 ## Layout
 

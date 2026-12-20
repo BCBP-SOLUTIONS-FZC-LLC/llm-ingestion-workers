@@ -3,14 +3,9 @@
 # engine and the Python must match (Ingestion Workers LLD 3.5). .docker-digests records them; CI fails when the two
 # disagree. Dependencies come from the locked set only.
 #
-# The engine. Ingestion Workers LLD 4.6 pins it by git tag and fetches it with a BuildKit secret (id gh_token, never
-# written to a layer). No engine tag exists yet, so for now the engine is a local path dependency
-# (../../llm-ingestion-service from ingestion/, in uv.lock) and the build gets that checkout as a
-# named build context that replaces the empty `engine` stage below:
-#   make docker-build        (runs: docker build --build-context engine=$(ENGINE_DIR) ...)
-# With the tag pin there is no context: the stage stays empty and the secret is used.
-# Empty unless `--build-context engine=<checkout of llm-ingestion>` is given.
-FROM scratch AS engine
+# The engine. Ingestion Workers LLD 4.6 pins it by git tag (engine-v0.3.0 in ingestion/pyproject.toml,
+# its commit in uv.lock) and the build fetches it with a BuildKit secret (id gh_token), never written to a layer:
+#   make docker-build        (passes --secret id=gh_token,env=GO_PRIVATE_TOKEN when that variable is set)
 
 FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
@@ -30,9 +25,6 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /app
-
-# The local engine, where uv.lock expects it: ../../llm-ingestion-service from /app/ingestion.
-COPY --from=engine . /llm-ingestion-service
 
 COPY pyproject.toml uv.lock ./
 COPY ingestion/pyproject.toml ingestion/pyproject.toml

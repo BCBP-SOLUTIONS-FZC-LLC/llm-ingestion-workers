@@ -17,8 +17,8 @@
 name: Engine bump
 
 "on":
-  # The schedule is off until the workflow has been run once by hand (it never has). The pin is a local path until
-  # the owner creates the first engine tag (engine-v0.2.0, Ingestion Workers LLD 4.6); until then this fails at "Find the newest engine tag".
+  # The schedule is off until the workflow has been run once by hand (it never has). The pin is the tag
+  # engine-v0.3.0 (Ingestion Workers LLD 4.6); a newer engine-v* tag is what this workflow bumps to.
   # Turn the schedule on (cron '17 5 * * 1-5') after that first run.
   workflow_dispatch:
     inputs:

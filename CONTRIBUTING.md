@@ -7,7 +7,8 @@ Workers LLD ([`docs/lld/llm-ingestion-workers-lld.md`](docs/lld/llm-ingestion-wo
 
 - Python 3.15 (`requires-python >=3.15`; ruff and mypy target 3.15; the image runs 3.15.2). A C toolchain builds `asyncpg` on first install (it has no 3.15 wheel yet).
 - [`uv`](https://docs.astral.sh/uv/) and `make`. Docker for the image.
-- A checkout of `llm-ingestion` next to this repository (`../llm-ingestion-service` on the owner's machine): the engine is a local path dependency until the tag `engine-v0.2.0` exists.
+- GitHub ssh access to the private repository `llm-ingestion`: `uv sync` fetches the engine from its tag `engine-v0.3.0`. `GO_PRIVATE_TOKEN` is needed only for the image build.
+- For the integration tier only: a checkout of `llm-ingestion` next to this repository (`../llm-ingestion-service`, or `INGESTION_SERVICE_DIR`) with R&G's checkout made by `make rg-checkout` there. The tests use its `scripts/rg_migrate.py`, its `migrations/corpus` (the engine wheel does not ship them) and R&G's migrations to build throwaway databases; the engine they run is the tag's, from `site-packages`. The stack `ingestion-dev` must be up (`make stack-up` there).
 - For the chart: `helm` and `kubeconform`. PyYAML for the chart tests is supplied by `uv` for that run only.
 
 ## Development setup
@@ -94,6 +95,6 @@ A short imperative subject (72 characters or fewer) that names the area and says
 
 ## Deployment
 
-The image and the chart exist; nothing is deployed and the workflows have not run on GitHub (they need the engine tag). See [`VERSIONING.md`](VERSIONING.md).
+The image and the chart exist; nothing is deployed and the workflows have not run on GitHub yet. See [`VERSIONING.md`](VERSIONING.md).
 
 `.github/workflows/ci.yml` on a push to `main` and on pull requests runs `Validate / Test` (unit, architecture and integration in one coverage run, 95 percent), `Validate / Quality` (lock check, format, lint, types, architecture rules, the Dockerfile digest check, `pip-audit`, the chart check), `Validate / Dependencies` (OWASP Dependency-Check at CVSS 7), `Build image (cache)`, `Trivy CVE scan`, `Smoke tests` and `PR summary`; on a push it also pushes the image by digest, scans it, tags and signs it. The organisation's ruleset requires six of these (`Build image (cache)`, `Trivy CVE scan`, `Smoke tests`, `Validate / Quality / quality`, `Validate / Test / test`, `PR summary`); `Validate / Dependencies` runs and is not yet required. `engine-bump.yml` is manual only.

@@ -3,8 +3,8 @@
 # 95 percent gate. Called by ci.yml and release.yml. The real-engine tier (the real stack and the
 # peers) runs on a developer machine and later as its own job (`make real-engine-test`, row W1.x).
 #
-# Needs the engine pin by tag (row W1.1): until then `uv sync --locked` cannot find the local path
-# engine on a runner.
+# The engine comes from its git tag (engine-v0.3.0, row W1.1) with GO_PRIVATE_TOKEN, in the step that
+# runs `uv sync --locked`.
 name: Validate / Test
 
 "on":

@@ -34,8 +34,8 @@ only by `make patch-audit` evidence (IWV-4).
 |---------|--------|-----------|-------|
 | *(none tagged)* | **Unreleased** | none | `CHANGELOG.md` lives entirely under `Unreleased`; `version` in `ingestion/pyproject.toml` is `0.1.0` and is bumped with the first tag |
 
-**Not safe to release yet.** The engine is a local path dependency; no engine tag exists, so the
-image cannot be built or tested on GitHub. Most workflows and activities are not built (see
+**Not safe to release yet.** The engine is pinned by the tag `engine-v0.3.0`, but no workflow of this
+repository has run on GitHub yet, so the image build and the Validate jobs are not proven there. Most workflows and activities are not built (see
 [`docs/build-tracker.md`](docs/build-tracker.md)). No cluster, namespace or Temporal namespace has been
 provided.
 
@@ -70,7 +70,7 @@ publishes a GitHub release on a `v*` tag. Neither has run.
 
 | llm-ingestion-workers | Python | Engine | `temporalio` | `platform-fastapicommon` |
 |---|---|---|---|---|
-| Unreleased | `>=3.15` (the image runs 3.15.2) | local path to `llm-ingestion` for now; `engine-v0.2.0` once tagged | 1.38.0 | `>=0.9.0,<0.10` |
+| Unreleased | `>=3.15` (the image runs 3.15.2) | git tag `engine-v0.3.0` of `llm-ingestion` (engine API 0.3.0) | 1.38.0 | `>=0.9.0,<0.10` |
 
 `pgcommon` and `eventcommon` arrive through the engine and are never imported here.
 

@@ -3,9 +3,8 @@
 # pip-audit, the chart (helm lint, kubeconform, the chart tests). Called by ci.yml and release.yml.
 # Does NOT gate coverage (that is validate-test.yml).
 #
-# The engine is pinned by git tag (Ingestion Workers LLD 4.6, row W1.1), fetched with GO_PRIVATE_TOKEN.
-# Until that pin replaces the local path in ingestion/pyproject.toml, `uv sync --locked` cannot find
-# the engine on a runner and this job cannot pass.
+# The engine is pinned by git tag (engine-v0.3.0, Ingestion Workers LLD 4.6, row W1.1), fetched with
+# GO_PRIVATE_TOKEN; `make engine-pin-check` proves the tag peels to the commit in uv.lock.
 name: Validate / Quality
 
 "on":
@@ -70,6 +69,11 @@ jobs:
         env:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
         run: uv sync --locked
+
+      - name: Engine pin (the tag peels to the locked commit)
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+        run: make engine-pin-check
 
       - name: Verify dependency resolution
         run: uv pip check

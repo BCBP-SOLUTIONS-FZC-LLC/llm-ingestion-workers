@@ -47,8 +47,9 @@ help:
 	@echo "  make clean            - remove build artefacts and caches"
 	@echo "  make build            - uv build the wheel into dist/"
 	@echo "  make vuln-check       - pip-audit on the locked deps"
+	@echo "  make engine-pin-check - the engine tag in pyproject.toml peels to the commit in uv.lock (reads the remote)"
 	@echo "  make chart-check      - helm lint --strict, kubeconform and the chart tests (helm, kubeconform; PyYAML through uv)"
-	@echo "  make docker-build     - build the image ($(APP_NAME):dev); the engine is a local path dependency for now"
+	@echo "  make docker-build     - build the image ($(APP_NAME):dev); the engine comes from its git tag, with GO_PRIVATE_TOKEN as the build secret"
 	@echo "  make trivy            - build the image, then CVE-scan it as CI does (CRITICAL,HIGH, fixed only)"
 	@echo "  make pin-base-images  - look up and pin the digests of the Dockerfile base images"
 	@echo "  make replay           - replay every recorded history against the workflow code (IWV-3)"
@@ -175,8 +176,22 @@ define NOT_BUILT
 $(1):
 	@echo "make $(1): not built yet ($(2))"; exit 1
 endef
-$(eval $(call NOT_BUILT,engine-tag-clone,W1.1: the engine tag engine-v0.2.0 does not exist; the owner creates tags))
+$(eval $(call NOT_BUILT,engine-tag-clone,W1.x: only the real-engine-test target would use a clone of the tag; the engine itself installs from the tag by uv sync))
 $(eval $(call NOT_BUILT,real-engine-test,W1.x: the engine adapter and real_engine/ tests))
+
+# The engine pin (Ingestion Workers LLD 4.6, IOQ-19): the tag in ingestion/pyproject.toml must be an
+# annotated engine-vX.Y.Z tag that peels to the commit recorded in uv.lock. Reads the remote; the
+# token, when one is needed, comes from the caller's git credentials.
+ENGINE_REPO ?= ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-ingestion.git
+.PHONY: engine-pin-check
+engine-pin-check:
+	@tag=$$(sed -nE 's/^llm-ingestion = .*tag = "(engine-v[0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' ingestion/pyproject.toml); \
+	 [ -n "$$tag" ] || { echo "engine-pin-check: no engine-vX.Y.Z tag pin in ingestion/pyproject.toml"; exit 1; }; \
+	 locked=$$(grep -oE "llm-ingestion.git\?tag=$$tag#[0-9a-f]{40}" uv.lock | grep -oE '[0-9a-f]{40}$$'); \
+	 peeled=$$(git ls-remote $(ENGINE_REPO) "refs/tags/$$tag^{}" | cut -f1); \
+	 [ -n "$$peeled" ] || { echo "engine-pin-check: $$tag is not an annotated tag on the remote"; exit 1; }; \
+	 [ "$$locked" = "$$peeled" ] || { echo "engine-pin-check: uv.lock has '$$locked', the tag peels to '$$peeled'"; exit 1; }; \
+	 echo "engine-pin-check: $$tag peels to $$peeled, as locked"
 
 # -----------------------------
 # CHART AND IMAGE
@@ -185,8 +200,6 @@ $(eval $(call NOT_BUILT,real-engine-test,W1.x: the engine adapter and real_engin
 CHART_DIR   ?= deploy/helm/llm-ingestion-workers
 # Schemas of the CRDs the chart can render (PodMonitor, ScaledObject); needs network.
 CRD_SCHEMAS ?= https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
-# The engine checkout used as a named build context while the engine is a local path dependency.
-ENGINE_DIR  ?= ../llm-ingestion-service
 TRIVY_IMAGE ?= ghcr.io/aquasecurity/trivy:latest
 
 # The chart rendered with every optional object on (ci-values.yaml), linted and schema-checked, then
@@ -199,11 +212,11 @@ chart-check:
 	  kubeconform -strict -summary -schema-location default -schema-location '$(CRD_SCHEMAS)'
 	$(UV) run --no-project --with pyyaml --with pytest python -m pytest -q -o addopts="" -p no:cacheprovider $(CHART_DIR)/tests
 
-# BuildKit named context `engine` is the local engine checkout; GO_PRIVATE_TOKEN, when set, is passed
-# as the build secret for the engine's tag pin (unused until that pin lands).
+# GO_PRIVATE_TOKEN, when set, is passed as the build secret (id gh_token) that fetches the engine's
+# tag pin; without it the build cannot reach the private repository.
 .PHONY: docker-build
 docker-build:
-	docker build --build-context engine=$(ENGINE_DIR) \
+	docker build \
 	  $(if $(GO_PRIVATE_TOKEN),--secret id=gh_token$(comma)env=GO_PRIVATE_TOKEN) \
 	  --build-arg BUILD_VERSION=$(BUILD_VERSION) -t $(APP_NAME):dev .
 

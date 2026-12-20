@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 import asyncpg
-import ingestion.engine as engine_pkg
 from ingestion.domain.chunks import Chunk
 from ingestion.domain.collections import CollectionRef
 from ingestion.domain.lifecycle import State
@@ -33,7 +32,14 @@ from ingestion.infrastructure.qdrant import QdrantIndex
 from qdrant_client import AsyncQdrantClient
 from temporalio.testing import ActivityEnvironment
 
-SERVICE_DIR = Path(engine_pkg.__file__).resolve().parents[3]
+# A checkout of the Ingestion Service. The engine is installed from its tag; this checkout only
+# supplies scripts/rg_migrate.py, its own migrations/corpus (the wheel does not ship them) and R&G's
+# migrations (.cache/rg-<sha>, made by `make rg-checkout` there) to build the throwaway databases.
+SERVICE_DIR = Path(
+    os.environ.get(
+        "INGESTION_SERVICE_DIR", Path(__file__).resolve().parents[4] / "llm-ingestion-service"
+    )
+).resolve()
 RG_DIR = Path(os.environ.get("RG_DIR", SERVICE_DIR / ".cache" / "rg-c0ca3be"))
 ADMIN_DSN = os.environ.get(
     "MIGRATION_DATABASE_URL", "postgresql://ing_admin:devpassword@localhost:25435/llm_corpus"
@@ -296,7 +302,7 @@ async def open_stack(rg_url: str = CLOSED_PORT_RG, iam_url: str | None = None) -
     finally:
         await admin.close()
     await _rg_apply()(_dsn(name, None), RG_DIR)
-    await migrate(_dsn(name, None))
+    await migrate(_dsn(name, None), SERVICE_DIR / "migrations" / "corpus")
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
         environment="test",

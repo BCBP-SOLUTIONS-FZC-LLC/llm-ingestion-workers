@@ -56,7 +56,9 @@ def test_one_deployment_per_work_queue(deployments: dict[str, dict]) -> None:
         assert env["WORKER_ROLE"] == role
 
 
-def test_each_role_has_its_own_service_account(full: list[dict], deployments: dict[str, dict]) -> None:
+def test_each_role_has_its_own_service_account(
+    full: list[dict], deployments: dict[str, dict]
+) -> None:
     accounts = {d["metadata"]["name"] for d in of_kind(full, "ServiceAccount")}
     assert accounts == {"llm-ingestion-workers-ingest", "llm-ingestion-workers-erase"}
     for role, dep in deployments.items():
@@ -97,9 +99,13 @@ def test_no_tmp_and_no_host_paths(deployments: dict[str, dict]) -> None:
         assert "/scratch" in mounts
 
 
-def test_scratch_is_a_memory_tmpfs_for_ingest_and_small_for_erase(deployments: dict[str, dict]) -> None:
+def test_scratch_is_a_memory_tmpfs_for_ingest_and_small_for_erase(
+    deployments: dict[str, dict],
+) -> None:
     def scratch(role: str) -> dict:
-        return next(v for v in pod(deployments[role])["volumes"] if v["name"] == "scratch")["emptyDir"]
+        return next(v for v in pod(deployments[role])["volumes"] if v["name"] == "scratch")[
+            "emptyDir"
+        ]
 
     assert scratch("ingest") == {"medium": "Memory", "sizeLimit": "4Gi"}
     assert scratch("erase") == {"sizeLimit": "256Mi"}
@@ -108,7 +114,10 @@ def test_scratch_is_a_memory_tmpfs_for_ingest_and_small_for_erase(deployments: d
 def test_probes_and_named_metric_ports(deployments: dict[str, dict]) -> None:
     for dep in deployments.values():
         c = pod(dep)["containers"][0]
-        assert {p["name"]: p["containerPort"] for p in c["ports"]} == {"ops": 8080, "sdk-metrics": 9464}
+        assert {p["name"]: p["containerPort"] for p in c["ports"]} == {
+            "ops": 8080,
+            "sdk-metrics": 9464,
+        }
         assert c["livenessProbe"]["httpGet"] == {"path": "/live", "port": "ops"}
         assert c["readinessProbe"]["httpGet"] == {"path": "/ready", "port": "ops"}
 
@@ -127,7 +136,8 @@ def test_parse_runtime_class_is_a_value(deployments: dict[str, dict]) -> None:
 
 def test_network_policy_per_role_fails_closed(full: list[dict]) -> None:
     policies = {
-        p["spec"]["podSelector"]["matchLabels"]["llm.bcbp/role"]: p for p in of_kind(full, "NetworkPolicy")
+        p["spec"]["podSelector"]["matchLabels"]["llm.bcbp/role"]: p
+        for p in of_kind(full, "NetworkPolicy")
     }
     assert set(policies) == set(ROLES)
     for p in policies.values():

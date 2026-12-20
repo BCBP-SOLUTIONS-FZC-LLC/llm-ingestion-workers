@@ -27,9 +27,9 @@ dev = [
     "mypy>=1.11",
 ]
 
-# Local editable path for now (the engine is edited in place): the git tag engine-v0.2.0 does not exist yet (LLD 4.6 pins by tag).
+# The engine is pinned by an annotated tag over git (Ingestion Workers LLD 4.6).
 [tool.uv.sources]
-llm-ingestion = { path = "../../llm-ingestion-service", editable = true }
+llm-ingestion = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-ingestion.git", tag = "engine-v0.3.0" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_ingestion_workers"]

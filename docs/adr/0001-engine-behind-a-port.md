@@ -20,8 +20,8 @@ cycle, and an engine change must never reach a workflow unnoticed.
   at the pinned tag (IWB-4).
 - A second implementation of the port exists only as the scripted results the owner allows inside
   Temporal's time-skipping environment (Ingestion Workers LLD 17.1a). It never counts as proof.
-- Until the first tag exists, the engine is a local path dependency (`../../llm-ingestion-service`).
-  This differs from Ingestion Workers LLD 4.6 and is recorded in `CHANGELOG.md`; the tag pin is row W1.1.
+- The engine is pinned by the tag `engine-v0.3.0` (Ingestion Workers LLD 4.6, row W1.1); `uv.lock`
+  records its commit and `make engine-pin-check` proves the tag peels to it.
 
 ## Consequences
 

@@ -4,7 +4,7 @@
 
 ## Status at a glance
 
-*Updated 18 December 2026, `main` at `0075348`, with uncommitted code in the working tree (section 7). Hand-kept until the repository has code; then a generator like the service's `make tracker-status` can take over. The numbers come from the Count command below.*
+*Updated 20 December 2026. `main` is at `0075348`; the code is on the branch `feat/ingestion-workers-build` (its pull request was closed and is to be raised again; section 7). Hand-kept until the repository has code; then a generator like the service's `make tracker-status` can take over. The numbers come from the Count command below.*
 
 **Launch items: 57 rows, each worth the same (W0 to W8)**
 
@@ -31,7 +31,7 @@
 | W8 Hardening | 7 | 0 | 0 | 0 | 0 | 7 |
 | **Total** | **57** | **0** | **0** | **19** | **10** | **28** |
 
-**What stands behind these rows.** The workers wrap the engine of the Ingestion Service: 6 of its 28 functions exist (engine 0.2.0, five of the eleven asks EA-1 to EA-11). The Ingestion Workers LLD (rev 0.5, merged) has 19 decisions, all taken by the owner, and 26 open questions: 7 closed, 2 partly closed, 14 open, 1 proposed. Code for 33 rows is written in the working tree and passes locally but is not merged (section 7), so the Built and Proven counts stay at 0 until it is. The first slice, W0, needs only one decision (the Python range) and no engine tag. Section 2 lists who each waiting row waits on.
+**What stands behind these rows.** The workers wrap the engine of the Ingestion Service: 16 of its 28 functions exist (engine 0.3.0, pinned by the tag `engine-v0.3.0`; ten of the eleven asks EA-1 to EA-11). The Ingestion Workers LLD (rev 0.5, merged) has 19 decisions, all taken by the owner, and 26 open questions: 7 closed, 2 partly closed, 14 open, 1 proposed. Code for 34 rows is written and passes locally but is not merged (section 7), so the Built and Proven counts stay at 0 until it is. The first slice, W0, needs only one decision (the Python range) and no engine tag. Section 2 lists who each waiting row waits on.
 
 ## How to read this tracker
 
@@ -80,15 +80,15 @@ Gated by: the Python range (the TL; Ingestion Workers LLD §3.5), IOQ-12 (closed
 
 ### W1 Workflow skeleton (LLD slice 1)
 
-Gated by: the engine pin, EA-3 and EA-6 (built in engine 0.2.0), LI-15.
+Gated by: the engine pin, EA-3 and EA-6 (built in engine 0.3.0), LI-15.
 
 | ID | What gets built | Built when (check) | Proven when (real thing) | Start now? | Built | Proven |
 |---|---|---|---|---|---|---|
-| W1.1 | The engine pin: the annotated tag `engine-v0.2.0` in `llm-ingestion`, the pin in `pyproject.toml` by tag, `uv.lock` records the revision, CI checks that the tag peels to it (§4.6, IOQ-19) | Lock and peel checks pass | Same | Waits: the owner creates the tag (now possible: Ingestion Service pull request #3 is merged) | [ ] | [ ] |
+| W1.1 | The engine pin: the annotated tag `engine-v0.3.0` in `llm-ingestion`, the pin in `pyproject.toml` by tag, `uv.lock` records the revision, CI checks that the tag peels to it (§4.6, IOQ-19) | Lock and peel checks pass | Same | Written: the tag `engine-v0.3.0` exists (created 20 December 2026, on `552a5c3`); the pin, `uv.lock` and `make engine-pin-check` are in the branch (section 7) | [ ] | [ ] |
 | W1.2 | `EnginePort` and the one adapter `activities/engine_api.py`; the contract test: `tests/contract/engine_api_snapshot.json` byte-equal to the engine's at the tag, and the real engine's shape compared in a subprocess (§4.5, IWD-11, IWB-2, IWB-4) | A moved shape fails the test | Against the installed real engine | Waits: W1.1 | [ ] | [ ] |
 | W1.3 | `_guard.run_activity`: outcome mapping, fixed messages, no `details`, no chaining, codes outside the closed lists become `unclassified` (§4.4, IWB-9, IWS-6) | A unit test per row of §4.4 | The real engine's errors mapped | Partly: the unit part now; the real errors wait for W1.1 | [ ] | [ ] |
 | W1.4 | `tuning.py` workflow constants and the contract test that each "must equal" constant matches the Ingestion Service's default (§15, IWH-9) | The test fails when one differs | Same at the pinned tag | Partly: reads the service at the pin (W1.1) | [ ] | [ ] |
-| W1.5 | Activity wrappers for the six functions built in engine 0.2.0: `admit_version`, `version_state`, `resolve_collection`, `record_hold`, `release_hold`, `quarantine_version`, with the timeouts of §5.6 (§4.2a, §7.2) | Wrapper unit tests | Each against the real engine on real Postgres 19 and Qdrant, and R&G's real service for `resolve_collection` | Waits: W1.1 and the real stack (R&G's service) | [ ] | [ ] |
+| W1.5 | Activity wrappers for the six functions built first: `admit_version`, `version_state`, `resolve_collection`, `record_hold`, `release_hold`, `quarantine_version`, with the timeouts of §5.6 (§4.2a, §7.2) | Wrapper unit tests | Each against the real engine on real Postgres 19 and Qdrant, and R&G's real service for `resolve_collection` | Waits: W1.1 and the real stack (R&G's service) | [ ] | [ ] |
 | W1.6 | Workflow code rules and the `ActiveClock` (§5.4, IWT-1 to IWT-5) | Workflow tests | Same | Yes | [ ] | [ ] |
 | W1.7 | `IngestVersionWorkflow` as far as `resolve_collection`: `version_state`, the `gone` and `not_mine` ends, the admit loop (§6.1) | Time-skipping tests of every branch reached | A real version through admit, resolve and quarantine on the real engine | Waits: W1.1, W1.5 | [ ] | [ ] |
 | W1.8 | The replay harness and the first recorded histories, recorded in CI; `make replay` (§17.2, IWV-3, IWS-10) | A changed command order fails | The replay gate in the organisation's checks | Yes | [ ] | [ ] |
@@ -181,7 +181,7 @@ Gated by: Ingestion Service slice 8, a cluster.
 | Owner | What | Blocks |
 |---|---|---|
 | TL | The Python range: 3.14 and above, or 3.14 only (platform-encryption's limit) | W0.1 |
-| Owner (Ingestion) | Create the tag `engine-v0.2.0`; decide IOQ-26 | W1.1 to W1.5, W2.4 |
+| Owner (Ingestion) | Nothing open: the tag `engine-v0.3.0` exists and IOQ-26 is decided as the Ingestion Workers LLD states | none |
 | Ingestion Service (engine) | `intake_checks`, `parse`, `chunk`, `enrich`, `embed_store`, `prepare_reindex`, EA-5, EA-7, EA-8, EA-9, EA-11, the erase functions | W2 to W6 |
 | Platform | A cluster, namespaces, IRSA roles, logins, a real S3 bucket and ledger bucket, the KEDA scaler, nodes without swap | W0.11, W6.4, W8 |
 | Workflow Engine team (cluster operator) | Namespace names, certificates, search attributes, retention, Worker Deployments on the server | W5.9, W8.6, W8.7 |
@@ -221,11 +221,11 @@ None. LI-15 allows scripted activity results for Temporal mechanics only; they a
 
 ## 5. Status
 
-The ticks above count only code that is merged on `main` with `make ci` green, so they are all empty. Code for 33 of the 57 rows is written in the working tree and passes locally (section 7); none of it is committed. The repository has documents, the code under `ingestion/`, a Helm chart, a Dockerfile and workflows.
+The ticks above count only code that is merged on `main` with `make ci` green, so they are all empty. Code for 34 of the 57 rows is written and passes locally (section 7); none of it is committed. The repository has documents, the code under `ingestion/`, a Helm chart, a Dockerfile and workflows.
 
 ## 6. Evidence log
 
-Run on 18 December 2026 in the working tree (nothing committed). Engine installed as a local path dependency on `llm-ingestion` at engine 0.3.0, not by tag (W1.1 is not done).
+Run on 20 December 2026 in the branch's working tree (nothing merged). The engine is installed from the tag `engine-v0.3.0` over git: `uv pip show` and the import path point at `site-packages`, `ENGINE_API_VERSION` is 0.3.0, and `engine_api_snapshot.json` is byte-equal to the engine's own at the tag (`cmp`).
 
 | Item | Command or run | Result |
 |---|---|---|
@@ -236,11 +236,11 @@ Run on 18 December 2026 in the working tree (nothing committed). Engine installe
 
 ## 7. Written in the working tree, not merged
 
-"Written" means the code and its tests exist, and the row's "Built when" check passes locally. The Built tick needs the merge; the Proven tick needs the run on the real thing named in the row, written in section 6. **Written: 33 of 57 rows (58%). Partly written: 7. Not written: 17.** `make ci`: 518 passed, lint, mypy strict (44 files), 71 architecture tests. `make test-ci` (real Temporal dev server, real Postgres and Qdrant): 628 passed, 3 skipped, 4 xfailed, coverage 96.33 percent against the gate of 95. Two workflow tests (`test_gone_ends_quietly_before_anything_else`, `test_a_step_that_errors_on_every_attempt_is_held_not_quarantined`) failed once in one full run and passed in 14 later runs: intermittent, cause not verified. Rows that need R&G's service were not run (that service is the owner's); two tests are marked `needs_rg` for the owner.
+"Written" means the code and its tests exist, and the row's "Built when" check passes locally. The Built tick needs the merge; the Proven tick needs the run on the real thing named in the row, written in section 6. **Written: 34 of 57 rows (59.6%). Partly written: 7. Not written: 16.** `make ci`: 518 passed, lint, mypy strict (44 files), 71 architecture tests. `make test-ci` (real Temporal dev server, real Postgres and Qdrant): 628 passed, 3 skipped, 4 xfailed, coverage 96.33 percent against the gate of 95. Two workflow tests (`test_gone_ends_quietly_before_anything_else`, `test_a_step_that_errors_on_every_attempt_is_held_not_quarantined`) failed once in one full run and passed in 14 later runs: intermittent, cause not verified. Rows that need R&G's service were not run (that service is the owner's); two tests are marked `needs_rg` for the owner.
 
 | Row | Status | Real run so far | What is missing |
 |---|---|---|---|
-| W0.1 | written | `uv sync --locked` clean | Python range (TL); engine by local path, not tag |
+| W0.1 | written | `uv sync --locked` clean | Python range (TL) |
 | W0.2 | written | `make ci` | targets `engine-tag-clone`, `real-engine-test`, `patch-audit` not built |
 | W0.3 | written | 71 architecture tests, each rule shown to fail on a bad snippet | named exception for `worker.py` is not yet in the Ingestion Workers LLD |
 | W0.4, W0.5, W0.6 | written | queues registered on a real Temporal dev server | settings checked in a real cluster |
@@ -249,9 +249,10 @@ Run on 18 December 2026 in the working tree (nothing committed). Engine installe
 | W0.10 | written | 14 metrics pass the registry lint; both scrapes linted | `outcome` values not yet in the Ingestion Workers LLD |
 | W0.11 | written | `helm lint`, `kubeconform` 10 of 10, 12 chart tests | a real cluster; NetworkPolicy rules (Platform) |
 | W0.12 | written | image builds, Trivy 0 findings, smoke check, no-env start exits 2 | `gh_token` secret path never run (no tag) |
-| W0.13 | written | `actionlint` clean | never run on GitHub; Validate jobs need the engine tag |
+| W0.13 | written | `actionlint` clean | never run on GitHub; the Validate jobs fetch the engine tag with `GO_PRIVATE_TOKEN` (not verified on a runner) |
 | W0.14, W0.15 | written | hooks tested in a scratch repo | changelog check on a real pull request |
-| W1.2, W1.3 | written | real engine shape compared in a subprocess | against a tag |
+| W1.1 | written | tag `engine-v0.3.0` annotated on `552a5c3`; `make lock-check` and `make engine-pin-check` pass against the real remote; the pin failed as it should against a repository without the tag | the check has not run on a GitHub runner |
+| W1.2, W1.3 | written | real engine shape compared with the installed copy at the tag; snapshot byte-equal | none |
 | W1.4 | written | reads the real service settings | 3 strict xfails: the service lacks settings or has another default |
 | W1.5 | written | nine wrappers on the real Postgres and Qdrant | `resolve_collection` placement (needs R&G) |
 | W1.6, W1.8, W1.9 | written | 7 recorded histories replay; two altered workflows fail replay | histories recorded in CI |

@@ -13,9 +13,8 @@
 # GHCR by digest with provenance and an SBOM, scanned there, tagged and signed with Cosign (keyless).
 # Validate / Dependencies also runs and is not yet a required check (Ingestion Workers LLD 13.6).
 #
-# The engine is a private git dependency pinned by tag (Ingestion Workers LLD 4.6, row W1.1), read with GO_PRIVATE_TOKEN.
-# Until that pin replaces the local path in ingestion/pyproject.toml, the Validate jobs cannot pass on a
-# runner: nothing here is proven on GitHub yet.
+# The engine is a private git dependency pinned by tag (engine-v0.3.0, Ingestion Workers LLD 4.6, row W1.1), read
+# with GO_PRIVATE_TOKEN. Nothing here has run on GitHub yet (not verified until the first pull request run).
 #
 # paths-ignore skips the pipeline on a push of Markdown-only commits. It is NOT on pull_request: the
 # six checks are required by the organisation ruleset, and a required check whose workflow was
