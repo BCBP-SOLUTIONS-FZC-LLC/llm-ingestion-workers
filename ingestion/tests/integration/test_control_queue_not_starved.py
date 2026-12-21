@@ -47,7 +47,7 @@ SECONDS_BOUND = 5.0  # "seconds": the LLD gives no figure; a control call is mil
 
 @pytest.fixture(scope="module")
 async def server() -> AsyncIterator[WorkflowEnvironment]:
-    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR")
+    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR") or None
     async with await WorkflowEnvironment.start_local(download_dest_dir=dest) as env:
         yield env
 

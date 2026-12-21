@@ -52,7 +52,7 @@ async def beating_sleeper(seconds: int) -> Outcome:
 
 @pytest.fixture(scope="module")
 async def temporal() -> AsyncIterator[WorkflowEnvironment]:
-    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR")
+    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR") or None
     async with await WorkflowEnvironment.start_local(download_dest_dir=dest) as e:
         yield e
 

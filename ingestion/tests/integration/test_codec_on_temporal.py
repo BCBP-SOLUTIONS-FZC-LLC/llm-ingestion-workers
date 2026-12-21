@@ -30,7 +30,7 @@ QUEUE = "codec-proof"
 
 @pytest.fixture(scope="module")
 async def env() -> AsyncIterator[WorkflowEnvironment]:
-    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR")
+    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR") or None
     async with await WorkflowEnvironment.start_local(download_dest_dir=dest) as e:
         yield e
 

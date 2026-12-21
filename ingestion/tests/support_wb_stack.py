@@ -89,7 +89,7 @@ async def stack() -> AsyncIterator[Stack]:
     """Module-scoped: starting the dev server is the slow part."""
     settings = make_settings()
     port = free_port()
-    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR")
+    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR") or None
     runtime = build_runtime(settings, f"127.0.0.1:{port}")
     async with await WorkflowEnvironment.start_local(download_dest_dir=dest, runtime=runtime) as e:
         yield Stack(e, settings, port)

@@ -34,7 +34,7 @@ async def test_each_role_registers_only_its_own_lists(
     for k, v in {**LOCAL, "WORKER_ROLE": role}.items():
         monkeypatch.setenv(k, v)
     reg = registrations(Settings(_env_file=None))  # type: ignore[call-arg]
-    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR")
+    dest = os.environ.get("TEMPORAL_DOWNLOAD_DIR") or None
     async with await WorkflowEnvironment.start_local(download_dest_dir=dest) as env:
         work, control = reg.activities(stack.engine, env.client)
     table = queues_for_role(role)
