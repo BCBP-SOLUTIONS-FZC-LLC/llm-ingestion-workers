@@ -32,6 +32,8 @@ COPY ingestion/src ingestion/src
 
 # --no-editable: the runtime stage copies only the venv, so the package and the engine are installed
 # into it. The token is read from the secret file for this command only and removed after.
+# SC2016: the single quotes are deliberate; git runs that helper script later and reads the token then.
+# hadolint ignore=SC2016
 RUN --mount=type=secret,id=gh_token,required=false \
     set -e; \
     if [ -s /run/secrets/gh_token ]; then \
