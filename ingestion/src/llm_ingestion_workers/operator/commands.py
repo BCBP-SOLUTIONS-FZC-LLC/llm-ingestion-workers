@@ -18,7 +18,7 @@ from temporalio.client import Client, WorkflowHistory
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.converter import DataConverter
 from temporalio.exceptions import WorkflowAlreadyStartedError
-from temporalio.service import RPCError
+from temporalio.service import RPCError, RPCStatusCode
 
 from llm_ingestion_workers.errors import CANCEL_ID, HOLD_REASONS, WAIT_ID
 from llm_ingestion_workers.operator.audit import AuditLog
@@ -257,8 +257,13 @@ async def replay_live(
                     histories[f"{wid}|{run_id}"] = await client.get_workflow_handle(
                         wid, run_id=run_id
                     ).fetch_history()
-                except RPCError:
-                    # retention removed it after the list; the error text names the id
+                except RPCError as e:
+                    # Only a run that retention removed after the list is skipped. Any other
+                    # error (the server down, a refused certificate) stops the job and is audited
+                    # as `error`, so a night that replayed nothing never reads as `ok`. The error
+                    # text names the id, so the caller prints no message.
+                    if e.status is not RPCStatusCode.NOT_FOUND:
+                        raise
                     report.sampled[name] -= 1
             for key, err in (await replay_all([cls], histories, data_converter)).items():
                 if err is not None:

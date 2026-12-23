@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from temporalio.service import RPCError, RPCStatusCode
 
 from llm_ingestion_workers.operator import cli, commands
 from llm_ingestion_workers.operator.audit import AuditLog
@@ -207,3 +208,43 @@ def test_restart_names_the_tenant_on_the_command_line(tmp_path: Path) -> None:
 def test_replay_live_is_a_command_and_asks_for_no_id(tmp_path: Path) -> None:
     args = cli.parser().parse_args(["--audit-file", str(tmp_path / "a"), "replay-live"])
     assert (args.command, args.hours, args.limit, args.show_ids) == ("replay-live", 24, 50, False)
+
+
+class _Run:
+    id, run_id = "w", "r"
+
+
+class _Client:
+    """A client whose one listed run cannot be read with ``status``."""
+
+    def __init__(self, status: RPCStatusCode) -> None:
+        self._status = status
+
+    async def list_workflows(self, _query: str):  # noqa: ANN202
+        yield _Run()
+
+    def get_workflow_handle(self, *_a: object, **_k: object) -> _Client:
+        return self
+
+    async def fetch_history(self) -> None:
+        raise RPCError("x", self._status, b"")
+
+
+async def _replay_live(tmp_path: Path, status: RPCStatusCode) -> commands.ReplayReport:
+    return await commands.replay_live(
+        _Client(status),  # type: ignore[arg-type]
+        AuditLog(str(tmp_path / "a"), actor="a"),
+        {"ingest": object},
+        None,  # type: ignore[arg-type]
+    )
+
+
+async def test_replay_live_skips_a_run_that_retention_removed(tmp_path: Path) -> None:
+    report = await _replay_live(tmp_path, RPCStatusCode.NOT_FOUND)
+    assert report.sampled == {"ingest": 0} and report.ok
+
+
+async def test_replay_live_stops_on_any_other_error_and_audits_it(tmp_path: Path) -> None:
+    with pytest.raises(RPCError):
+        await _replay_live(tmp_path, RPCStatusCode.UNAVAILABLE)
+    assert lines(tmp_path / "a")[-1]["result"] == "error"
