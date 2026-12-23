@@ -17,6 +17,7 @@ from temporalio.worker import Worker
 
 from llm_ingestion_workers.activities.control import ControlActivities
 from llm_ingestion_workers.activities.engine_api import EngineApi
+from llm_ingestion_workers.activities.ingest import IngestActivities
 from llm_ingestion_workers.queues import INGEST_CONTROL_QUEUE, INGEST_QUEUE, ROLE_QUEUES
 from llm_ingestion_workers.types import IngestInput
 from llm_ingestion_workers.workflows.ingest import IngestVersionWorkflow
@@ -40,13 +41,14 @@ async def skipping_server() -> AsyncIterator[WorkflowEnvironment]:
 
 @asynccontextmanager
 async def real_workers(client: Client, stack: Stack) -> AsyncIterator[None]:
-    """The real ``ControlActivities`` on their real queues, exactly as the role lists name them."""
-    acts = ControlActivities(EngineApi(stack.engine.context))
+    """The real control and ingest wrappers on their real queues, as the role lists name them."""
+    port = EngineApi(stack.engine.context)
     r = ROLE_QUEUES["ingest"]
     by_name = {
-        getattr(acts, n).__temporal_activity_definition.name: getattr(acts, n)
-        for n in dir(acts)
-        if hasattr(getattr(acts, n, None), "__temporal_activity_definition")
+        getattr(a, n).__temporal_activity_definition.name: getattr(a, n)
+        for a in (ControlActivities(port), IngestActivities(port))
+        for n in dir(a)
+        if hasattr(getattr(a, n, None), "__temporal_activity_definition")
     }
     async with (
         Worker(

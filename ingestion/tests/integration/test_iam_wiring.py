@@ -46,16 +46,10 @@ async def with_iam() -> AsyncIterator[Stack]:
         await s.close()
 
 
-async def purging(stack: Stack) -> uuid.UUID:
+async def purging(stack: Stack, left_s: int = 0) -> uuid.UUID:
+    """The consumer's commit: registry `purging` and the ledger intent (engine 0.4.0 needs both)."""
     tenant = uuid.uuid4()
-    c = await stack.connect()
-    try:
-        await c.execute(
-            "INSERT INTO ingestion.tenant_registry (tenant_id, status) VALUES ($1, 'purging')",
-            tenant,
-        )
-    finally:
-        await c.close()
+    await stack.purge_intent(tenant, left_s)
     return tenant
 
 
@@ -86,3 +80,17 @@ async def test_an_address_nothing_answers_on_refuses_as_unreachable() -> None:
         assert await gate(s, await purging(s)) == Outcome(kind="refuse", code="iam_unreachable")
     finally:
         await s.close()
+
+
+async def test_the_soak_is_the_engines_own_wait_and_iam_is_not_asked_during_it(
+    with_iam: Stack,
+) -> None:
+    """Engine 0.4.0: ``wait(seconds left, tenant_soak)`` until the ledger row's soak has run out."""
+    out = await gate(with_iam, await purging(with_iam, left_s=3600))
+    assert out.kind == "wait" and out.code == "tenant_soak" and 3590 <= out.seconds <= 3600
+
+
+async def test_a_tenant_with_no_ledger_intent_is_abandoned(with_iam: Stack) -> None:
+    tenant = uuid.uuid4()
+    await with_iam.registry(tenant, "purging")
+    assert (await gate(with_iam, tenant)).kind == "gone"

@@ -134,8 +134,10 @@ def test_pg_bouncer_mode_is_exactly_true(value: str) -> None:
 @pytest.mark.parametrize(
     ("role", "setting", "value"),
     [
-        ("erase", "key_service_token", "s3cr3t"),
-        ("erase", "key_service_base_url", "https://keys"),
+        ("erase", "openbao_addr", "https://keys"),
+        ("erase", "openbao_ca_file", "/etc/ca.pem"),
+        ("erase", "openbao_auth_role", "ingestion-decrypt"),
+        ("erase", "openbao_token_file", "/run/token"),
         ("ingest", "iam_base_url", "https://iam"),
         ("ingest", "ledger_bucket", "ledger"),
     ],
@@ -147,13 +149,13 @@ def test_refuses_the_other_roles_credential(role: str, setting: str, value: str)
 
 
 def test_own_roles_credentials_are_accepted() -> None:
-    make(**LOCAL, key_service_token="x", key_service_base_url="https://k")
+    make(**LOCAL, openbao_addr="https://k", openbao_auth_role="r", openbao_ca_file="/ca")
     make(**{**LOCAL, "worker_role": "erase"}, iam_base_url="https://i", ledger_bucket="l")
 
 
 def test_secrets_do_not_print() -> None:
-    s = make(**LOCAL, key_service_token="s3cr3t", database_url="postgresql://u:pw@h/db")
-    assert "s3cr3t" not in repr(s) and "pw@" not in repr(s)
+    s = make(**LOCAL, database_url="postgresql://u:pw@h/db")
+    assert "pw@" not in repr(s)
 
 
 def test_the_environment_variables_are_the_names_of_the_lld(

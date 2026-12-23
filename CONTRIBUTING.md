@@ -5,9 +5,9 @@ Workers LLD ([`docs/lld/llm-ingestion-workers-lld.md`](docs/lld/llm-ingestion-wo
 
 ## Prerequisites
 
-- Python 3.15 (`requires-python >=3.15`; ruff and mypy target 3.15; the image runs 3.15.2). A C toolchain builds `asyncpg` on first install (it has no 3.15 wheel yet).
+- Python 3.14 (`requires-python >=3.14`; ruff and mypy target 3.14; the image runs 3.14.11).
 - [`uv`](https://docs.astral.sh/uv/) and `make`. Docker for the image.
-- GitHub ssh access to the private repository `llm-ingestion`: `uv sync` fetches the engine from its tag `engine-v0.3.0`. `GO_PRIVATE_TOKEN` is needed only for the image build.
+- GitHub ssh access to the private repository `llm-ingestion`: `uv sync` fetches the engine from its tag `engine-v0.4.0`. `GO_PRIVATE_TOKEN` is needed only for the image build.
 - For the integration tier only: a checkout of `llm-ingestion` next to this repository (`../llm-ingestion-service`, or `INGESTION_SERVICE_DIR`) with R&G's checkout made by `make rg-checkout` there. The tests use its `scripts/rg_migrate.py`, its `migrations/corpus` (the engine wheel does not ship them) and R&G's migrations to build throwaway databases; the engine they run is the tag's, from `site-packages`. The stack `ingestion-dev` must be up (`make stack-up` there).
 - For the chart: `helm` and `kubeconform`. PyYAML for the chart tests is supplied by `uv` for that run only.
 

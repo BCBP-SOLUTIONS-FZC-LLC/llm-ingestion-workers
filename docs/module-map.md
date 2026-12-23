@@ -29,11 +29,12 @@ randomness except `workflow.now()` and `workflow.random()` (IWT-1, IWT-2).
 
 | Module | Purpose | Assumes | Replay safety | Security |
 |---|---|---|---|---|
-| `ingest.py` (exists) | `IngestVersionWorkflow`, so far as `resolve_collection`; the later steps join as their engine functions land. It writes no state: every change is the engine's, inside an activity | Activities return the result shapes of Ingestion Workers LLD 4.4; a hold is a code, never a quarantine until its bound | Replayed | Carries ids and codes only |
-| `reindex` (planned) | `ReindexVersionWorkflow`: retry from quarantine | Same as ingest | Replayed | Same |
-| `erase` (planned) | `EraseScopeWorkflow`: document, tender and tenant erase, the soak, two clean passes | The erase gate (`erase_gate.py`) decides when the first delete may run (IWA-11) | Replayed | Runs only on the erase queue |
+| `ingest.py` (exists) | `IngestVersionWorkflow`: the steps of `stepper.ORDER` as far as the engine has them (`resolve_collection`, `parse`, `chunk`); it ends `resolved` before `intake_checks` for a `received` version and `chunked` before `enrich` for a `parsing` one, neither indexed (LLD 6.1). It writes no state: every change is the engine's, inside an activity | Activities return the result shapes of Ingestion Workers LLD 4.4; a hold is a code, never a quarantine until its bound | Replayed | Carries ids and codes only |
+| `reindex.py` (exists) | `ReindexVersionWorkflow`: `prepare_reindex`, then the steps from `parse` the engine has; ends `chunked` (patch `reindex-parse-chunk`) | Same as ingest | Replayed | Same |
+| `erase` (exists) | `EraseScopeWorkflow`: document, tender and tenant erase, the soak, two quiet passes; the new steps are behind the patch `erase-objects-and-caches` | The erase gate (`erase_gate.py`) decides when the first delete may run (IWA-11) | Replayed | Runs only on the erase queue |
 | `promotion` (planned) | `PromotionCopyWorkflow` | A promotion report arrives before its deadline | Replayed | Same |
-| `steps.py`, `reasons.py`, `names.py`, `clock.py`, `erase_gate.py` (exist) | How a workflow schedules an activity and waits out a hold; the quarantine triple a bound or timeout writes; the pinned workflow and search-attribute names (IWV-2); the active clock (active seconds only, holds and admission waits excluded); the erase gate (fails closed: only a plain `proceed` lets a delete run) | Names never change; a new behaviour is a new name | Replayed | `names.py` is pinned by `test_names_and_order` |
+| `stepper.py` (exists) | The hold loop, admission, the quarantine and `pipeline`: `ORDER`, `BUILT`, `STOPS_AT`; the keys `parse` and `chunk` wrote travel in the `Continuation` | A step not in `BUILT` ends the run, named, and is never skipped or faked | Replayed | Carries object keys (ids), never content |
+| `registry.py`, `steps.py`, `reasons.py`, `names.py`, `clock.py`, `erase_gate.py`, `patches.py` (exist) | How a workflow schedules an activity and waits out a hold; the quarantine triple a bound or timeout writes; the pinned workflow and search-attribute names (IWV-2); the active clock (active seconds only, holds and admission waits excluded); the erase gate (fails closed: only a plain `proceed` lets a delete run); the workflow classes by type name (`registry.py`); the patch registry (`patches.py`, IWV-1) | Names never change; a new behaviour is a new name | Replayed | `names.py` is pinned by `test_names_and_order` |
 
 ## `activities/`
 
@@ -46,7 +47,8 @@ Imports `temporalio.activity`, the plain types and `ingestion.engine` only throu
 | `engine_api.py` (exists) | The one module that imports `ingestion.engine`; the adapter that implements the port | The installed engine matches `engine_api_snapshot.json` | Not replayed | Binds the tenant in every call (IWS-2); never imports `ingestion.domain`, `application`, `infrastructure` or `presentation` |
 | `_guard.py` (exists) | Maps an engine error to an outcome kind (`ok`, `hold`, `quarantine`, `gone`, `wait`, `refuse`, `error`) and a fixed message | Every engine error is mapped; an unknown error is `error` | Not replayed | Raises with a fixed message, no `details`, no chaining |
 | `control.py` (exists) | Wrappers of the engine functions built so far, one line each over the guard | No state between calls (IWA-9); ids arrive as strings and become UUIDs inside the guard | Not replayed | A malformed id ends as the guard's `unclassified` failure |
-| `build.py` (planned) | The work and control activity lists per role | Equals `queues.py` | Not replayed | Registers an erase activity only on the erase role |
+| `ingest.py` (exists) | The wrappers of `parse`, `chunk` and `embed_store`: heartbeat port and stop token, `Outcome.ref` (the IR's or the set's key, matched to its shape) and `ids` (`cancel_ids`, matched) | A shutdown is retryable, a cancel is a cancel; the engine's refusal of an unenriched set is `Unclassified` | Not replayed | No content, no key of the cryptographic kind; fixed failure messages |
+| `build.py` (exists) | The work and control activity lists per role | Equals `queues.py` | Not replayed | Registers an erase activity only on the erase role |
 | `heartbeat.py`, `await_closed` (planned) | Heartbeat helper; the wait for a workflow to close | `await_closed` uses Temporal's own client and is IWD-3's one exception | Not replayed | Reads no error as "closed" that is not (IWC-8) |
 
 ## `codec/`
@@ -67,8 +69,8 @@ Imports `temporalio.activity`, the plain types and `ingestion.engine` only throu
 
 | Module | Purpose | Assumes | Replay safety | Security |
 |---|---|---|---|---|
-| `versioning/` (exists, empty) | Worker Deployment names, the patch registry, replay helpers | A patch is removed only when no open workflow started before the build that added it (IWV-4) | Replayed (patch markers) | None |
-| `operator/` (exists, empty) | Audited operator commands (Ingestion Workers LLD 14.7) | A visibility query is built only from a closed code or a canonical UUID (IWS-11) | Not replayed | Every command is audited; no content is read |
+| `versioning/` (exists: `audit.py` scans for patch calls, `replay.py` replays histories) | Worker Deployment names, the patch registry, replay helpers | A patch is removed only when no open workflow started before the build that added it (IWV-4) | Replayed (patch markers) | None |
+| `operator/` (exists: `held`, `cancel`, `restart`, `patch-audit`, `replay-live`; `audit.py`) | Audited operator commands (Ingestion Workers LLD 14.7) | A visibility query is built only from a closed code or a canonical UUID (IWS-11) | Not replayed | Every command is audited; no content is read |
 
 ## Outside the package
 

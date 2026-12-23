@@ -94,12 +94,13 @@ groups:
           summary: No worker reports a poller on llm-ingestion-erase-control
           description: The queue has no poller series for 5 minutes; see RB-W3.
 
-      # IWAL-6: the page when a tenant purge passes day 5 is AL-8, which needs the ledger and the
-      # tenant erase; neither exists yet. A gate that says hold ends the run `held`; it is counted as
-      # `held` and this rule covers it with `refused`.
+      # IWAL-6: the page when a tenant purge passes day 5 is AL-8, whose clause needs the age of a
+      # tenant erase; the tenant erase is built (engine 0.4.0, untagged) but no metric carries its
+      # age. A gate that says hold ends the run `held`; it is counted as `held` and this rule covers
+      # it with `refused`.
       - alert: IWAL6EraseRefused
         expr: sum(increase(llm_ingestion_workers_workflow_ends_total{workflow="erase",end=~"refused|held"}[15m])) > 0
         labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
         annotations:
           summary: An erase ended refused or held and deleted nothing
-          description: The gate refused or held, the id did not match the input, or the scope is not built; see RB-W8.
+          description: The gate refused or held, or the id did not match the input; nothing was deleted; see RB-W8.

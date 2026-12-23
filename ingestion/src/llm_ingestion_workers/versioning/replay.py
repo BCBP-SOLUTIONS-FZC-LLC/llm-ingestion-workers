@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from temporalio.client import WorkflowHistory
+from temporalio.converter import DataConverter
 from temporalio.worker import Replayer
 
 
@@ -30,10 +31,21 @@ def load_histories(directory: Path) -> dict[str, WorkflowHistory]:
 
 
 async def replay_all(
-    workflows: list[type], histories: dict[str, WorkflowHistory]
+    workflows: list[type],
+    histories: dict[str, WorkflowHistory],
+    data_converter: DataConverter | None = None,
 ) -> dict[str, BaseException | None]:
-    """Replay each history; the value is the error it raised, or None when it replayed."""
-    replayer = Replayer(workflows=workflows)
+    """Replay each history; the value is the error it raised, or None when it replayed.
+
+    ``data_converter`` is for histories whose payloads the codec encrypted (live ones): the
+    replayer decodes what the history holds and encodes the commands the code issues, which it then
+    compares by type and throws away.
+    """
+    replayer = (
+        Replayer(workflows=workflows, data_converter=data_converter)
+        if data_converter
+        else Replayer(workflows=workflows)
+    )
     out: dict[str, BaseException | None] = {}
     for name, history in histories.items():
         try:

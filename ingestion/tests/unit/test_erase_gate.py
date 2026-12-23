@@ -60,3 +60,10 @@ def test_a_held_erase_is_counted_as_held_not_as_refused() -> None:
     w.metrics = M()  # type: ignore[assignment]
     assert w._end(names.END_HELD) == names.END_HELD
     assert seen == [("erase", "held")]
+
+
+def test_the_soak_wait_is_never_a_second_wait() -> None:
+    """Engine 0.4.0: the gate answers ``wait(left, tenant_soak)`` until the soak is out."""
+    assert decide_gate("wait", "tenant_soak") == "wait"
+    assert decide_gate("wait", "tenant_soak", already_waited=True) == "wait"
+    assert decide_gate("wait", "other", already_waited=True) == "refused"

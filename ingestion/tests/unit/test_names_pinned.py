@@ -112,3 +112,13 @@ def test_erase_ends() -> None:
         "refused",
         "held",
     )
+
+
+def test_ingest_ends() -> None:
+    """What a run of ``IngestVersionWorkflow`` or ``ReindexVersionWorkflow`` ends with is the first
+    line of history a person reads (LLD 6.1). ``resolved`` and ``chunked`` name where the run
+    stopped for want of an engine function (``intake_checks``, ``enrich``): neither is indexed."""
+    assert (
+        names.END_GONE, names.END_NOT_MINE, names.END_QUARANTINED, names.END_RESOLVED,
+        names.END_CHUNKED, names.END_INDEXED, names.END_PLANNED,
+    ) == ("gone", "not_mine", "quarantined", "resolved", "chunked", "indexed", "planned")  # fmt: skip

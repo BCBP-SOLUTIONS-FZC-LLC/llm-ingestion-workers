@@ -70,7 +70,7 @@ publishes a GitHub release on a `v*` tag. Neither has run.
 
 | llm-ingestion-workers | Python | Engine | `temporalio` | `platform-fastapicommon` |
 |---|---|---|---|---|
-| Unreleased | `>=3.15` (the image runs 3.15.2) | git tag `engine-v0.3.0` of `llm-ingestion` (engine API 0.3.0) | 1.38.0 | `>=0.9.0,<0.10` |
+| Unreleased | `>=3.14` (the image runs 3.14.11) | git tag `engine-v0.4.0` of `llm-ingestion` (engine API 0.4.0) | 1.38.0 | `>=0.10.0,<0.11` |
 
 `pgcommon` and `eventcommon` arrive through the engine and are never imported here.
 

@@ -30,4 +30,5 @@ roles:
     scratch: { medium: "", sizeLimit: 256Mi }
     parseRuntimeClassName: ""
 podMonitor: { enabled: true }
+nightlyReplay: { enabled: true }
 autoscaling: { enabled: true, kedaTemporalScaler: keda-temporal-scaler.example.invalid:6000 }

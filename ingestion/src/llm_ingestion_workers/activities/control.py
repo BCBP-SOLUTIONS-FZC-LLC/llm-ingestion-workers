@@ -34,6 +34,7 @@ from llm_ingestion_workers.errors import (
     CANCEL_ID,
     MESSAGES,
     REFUSE_CODES,
+    SOAK_WAIT,
     UNCLASSIFIED_TYPE,
     WAIT_ID,
     closed,
@@ -152,7 +153,10 @@ def erase_decision(d: EraseDecision) -> Outcome:
     if d.decision == "abandon":
         return Outcome(kind="gone", code="abandoned")
     if d.decision == "wait":
-        return Outcome(kind="wait", seconds=d.seconds)
+        # Only the soak's code is kept: any other (or none) is IAM's, and counts toward a refusal.
+        return Outcome(
+            kind="wait", code=SOAK_WAIT if d.code == SOAK_WAIT else "", seconds=d.seconds
+        )
     code = closed(d.code, REFUSE_CODES) if d.decision == "refuse" else "unclassified"
     return Outcome(kind="refuse", code=code)
 

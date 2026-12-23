@@ -25,8 +25,13 @@ TENANT = "11111111-1111-1111-1111-111111111111"
 VERSION = "22222222-2222-2222-2222-222222222222"
 INPUT = IngestInput(TENANT, VERSION, 0, "trace", "corr")
 OK = Outcome(kind="ok")
-MINE = Outcome(kind="ok", code="parsing")
+RECEIVED = Outcome(kind="ok", code="received")
+PARSING = Outcome(kind="ok", code="parsing")
+MINE = RECEIVED  # a version the workflow runs; it stops before ``intake_checks`` (not built)
 QUARANTINED = Outcome(kind="quarantine", code="stage_failure", stage="intake")
+
+
+WORK = ("resolve_collection", "parse", "chunk", "embed_store")
 
 
 class Sleep:
@@ -39,8 +44,9 @@ Reply = Outcome | Callable[[], Outcome] | Exception | Sleep
 class Script:
     """Per activity name: a list of replies used in order, the last one repeating."""
 
-    def __init__(self, **replies: list[Reply]) -> None:
+    def __init__(self, work: tuple[str, ...] = WORK, **replies: list[Reply]) -> None:
         self.replies = replies
+        self.work = work  # the work activities registered: what the engine has built
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
 
     async def _answer(self, name: str, args: tuple[Any, ...]) -> Outcome:
@@ -62,7 +68,7 @@ class Script:
 
             return run
 
-        work = [make("resolve_collection")]
+        work = [make(n) for n in self.work]
         control = [
             make(n)
             for n in (
@@ -71,6 +77,8 @@ class Script:
                 "record_hold",
                 "release_hold",
                 "quarantine_version",
+                "supersede_after_cancel",
+                "await_closed",
             )
         ]
         return work, control

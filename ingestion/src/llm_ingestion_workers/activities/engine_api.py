@@ -16,6 +16,7 @@ import ingestion.engine as _engine
 from ingestion.engine import (
     Admitted,
     Cancelled,
+    Chunked,
     CollectionPlacement,
     Deleted,
     EngineContext,
@@ -27,11 +28,13 @@ from ingestion.engine import (
     HoldReleased,
     Interrupted,
     OpenWork,
+    Parsed,
     PlacementRead,
     Published,
     Quarantine,
     Quarantined,
     ReindexPlan,
+    Stored,
     Superseded,
     Verified,
     VersionState,
@@ -44,6 +47,7 @@ StopToken = Callable[[], bool]
 __all__ = [
     "Admitted",
     "Cancelled",
+    "Chunked",
     "CollectionPlacement",
     "Deleted",
     "EngineApi",
@@ -58,12 +62,14 @@ __all__ = [
     "HeartbeatPort",
     "Interrupted",
     "OpenWork",
+    "Parsed",
     "PlacementRead",
     "Published",
     "Quarantine",
     "Quarantined",
     "ReindexPlan",
     "StopToken",
+    "Stored",
     "Superseded",
     "Verified",
     "VersionState",
@@ -83,6 +89,41 @@ class EnginePort(Protocol):
         self, tenant_id: UUID, version_id: UUID, trace_id: str
     ) -> CollectionPlacement:
         """The engine's ``resolve_collection``."""
+
+    async def parse(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Parsed:
+        """The engine's ``parse`` (engine 0.4.0)."""
+
+    async def chunk(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        ir_key: str,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Chunked:
+        """The engine's ``chunk`` (engine 0.4.0)."""
+
+    async def embed_store(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        chunk_set_key: str,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Stored:
+        """The engine's ``embed_store`` (engine 0.4.0)."""
 
     async def record_hold(self, tenant_id: UUID, version_id: UUID, reason: str) -> HoldRecorded:
         """The engine's ``record_hold``."""
@@ -147,6 +188,20 @@ class EnginePort(Protocol):
     ) -> Deleted:
         """The engine's ``delete_rows``."""
 
+    async def delete_objects(
+        self,
+        tenant_id: UUID,
+        target_id: UUID,
+        scope: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Deleted:
+        """The engine's ``delete_objects`` (engine 0.4.0)."""
+
+    async def delete_caches(self, tenant_id: UUID, target_id: UUID, scope: str) -> Deleted:
+        """The engine's ``delete_caches`` (engine 0.4.0)."""
+
     async def verify(self, tenant_id: UUID, target_id: UUID, scope: str) -> Verified:
         """The engine's ``verify``."""
 
@@ -179,6 +234,52 @@ class EngineApi:
     ) -> CollectionPlacement:
         """The engine's ``resolve_collection``."""
         return await _engine.resolve_collection(self._ctx, tenant_id, version_id, trace_id)
+
+    async def parse(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Parsed:
+        """The engine's ``parse``."""
+        return await _engine.parse(
+            self._ctx, tenant_id, version_id, heartbeat=heartbeat, stop=stop, trace_id=trace_id
+        )
+
+    async def chunk(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        ir_key: str,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Chunked:
+        """The engine's ``chunk``."""
+        return await _engine.chunk(
+            self._ctx, tenant_id, version_id, ir_key, heartbeat=heartbeat, stop=stop,
+            trace_id=trace_id,
+        )  # fmt: skip
+
+    async def embed_store(
+        self,
+        tenant_id: UUID,
+        version_id: UUID,
+        chunk_set_key: str,
+        trace_id: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Stored:
+        """The engine's ``embed_store``."""
+        return await _engine.embed_store(
+            self._ctx, tenant_id, version_id, chunk_set_key, heartbeat=heartbeat, stop=stop,
+            trace_id=trace_id,
+        )  # fmt: skip
 
     async def record_hold(self, tenant_id: UUID, version_id: UUID, reason: str) -> HoldRecorded:
         """The engine's ``record_hold``."""
@@ -259,6 +360,24 @@ class EngineApi:
         return await _engine.delete_rows(
             self._ctx, tenant_id, scope, target_id, heartbeat=heartbeat, stop=stop
         )
+
+    async def delete_objects(
+        self,
+        tenant_id: UUID,
+        target_id: UUID,
+        scope: str,
+        *,
+        heartbeat: HeartbeatPort | None = None,
+        stop: StopToken | None = None,
+    ) -> Deleted:
+        """The engine's ``delete_objects``."""
+        return await _engine.delete_objects(
+            self._ctx, tenant_id, scope, target_id, heartbeat=heartbeat, stop=stop
+        )
+
+    async def delete_caches(self, tenant_id: UUID, target_id: UUID, scope: str) -> Deleted:
+        """The engine's ``delete_caches``."""
+        return await _engine.delete_caches(self._ctx, tenant_id, scope, target_id)
 
     async def verify(self, tenant_id: UUID, target_id: UUID, scope: str) -> Verified:
         """The engine's ``verify``."""

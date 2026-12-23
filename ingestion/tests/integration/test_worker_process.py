@@ -48,7 +48,13 @@ async def server() -> AsyncIterator[WorkflowEnvironment]:
         yield env
 
 
-def start_process(role: Role, address: str, ops: int, metrics: int) -> subprocess.Popen[bytes]:
+def start_process(
+    role: Role,
+    address: str,
+    ops: int,
+    metrics: int,
+    extra: dict[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
     env = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": os.environ.get("HOME", ""),
@@ -60,6 +66,7 @@ def start_process(role: Role, address: str, ops: int, metrics: int) -> subproces
         "DATABASE_URL": DATABASE_URL,
         "QDRANT_URL": f"http://localhost:{QDRANT_PORT}",
         "RG_BASE_URL": "http://127.0.0.1:1",  # a closed port: R&G is the owner's, never called
+        **(extra or {}),
     }
     code = ENTRY.format(ops=ops, metrics=metrics)
     return subprocess.Popen([sys.executable, "-c", code], env=env)  # noqa: S603
@@ -132,3 +139,85 @@ async def test_the_process_polls_its_own_queues_only_and_serves_work(
     finally:
         code = stop(proc)
     assert code == 0
+
+
+async def test_the_erase_process_reaches_s3_and_valkey_and_runs_a_whole_erase(
+    server: WorkflowEnvironment,
+) -> None:
+    """``worker.main`` of the erase role with ``S3_BUCKET``, ``VALKEY_URL`` and the ledger bucket
+    set (floci for S3: Built only): the engine it builds deletes objects and cache keys.
+
+    The process uses a throwaway database, so no ledger row lands in the shared dev one.
+    """
+    from llm_ingestion_workers.types import EraseInput
+    from llm_ingestion_workers.workflows.erase import EraseScopeWorkflow
+    from tests.integration.stack import (
+        FLOCI_URL,
+        LEDGER_BUCKET,
+        REGION,
+        SOURCE_BUCKET,
+        VALKEY_URL,
+        WORKING_BUCKET,
+        need_floci,
+        open_stack,
+    )
+
+    need_floci()
+    stack = await open_stack()
+    ops, metrics = free_port(), free_port()
+    client = server.client
+    d = await stack.doc()
+    v = uuid.uuid4()  # a version that never arrived: nothing to fence, intermediates to delete
+    await stack.put_object(f"{d.tenant}/ingestion/{v}/ir.json")
+    await stack.put_cache(d.tenant, "ir", f"{v}:p1")
+    extra = {
+        "DATABASE_URL": f"postgresql://ing_activity_login:devpassword@localhost:{BOUNCER}/{stack.db_name}",
+        "S3_BUCKET": WORKING_BUCKET,
+        "SOURCE_BUCKET": SOURCE_BUCKET,
+        "LEDGER_BUCKET": LEDGER_BUCKET,
+        "S3_ENDPOINT_URL": FLOCI_URL,
+        "AWS_REGION": REGION,
+        "AWS_ACCESS_KEY_ID": "test",  # floci accepts any pair
+        "AWS_SECRET_ACCESS_KEY": "test",
+        "VALKEY_URL": VALKEY_URL,
+    }
+    proc = start_process("erase", client.service_client.config.target_host, ops, metrics, extra)
+    try:
+        await wait_ready(proc, ops)
+        handle = await client.start_workflow(
+            EraseScopeWorkflow.run,
+            EraseInput("document_version", str(v), str(d.tenant), str(uuid.uuid4()), "t", 0),
+            id=f"erase:document_version:{v}",
+            task_queue=ROLE_QUEUES["erase"].work,
+            execution_timeout=timedelta(minutes=2),
+        )
+        assert await handle.result() == names.END_ERASED
+        assert await stack.objects(f"{d.tenant}/ingestion/{v}/") == 0
+        assert await stack.caches(d.tenant) == 0
+    finally:
+        code = stop(proc)
+        await stack.close()
+    assert code == 0
+
+
+async def test_the_engine_a_worker_builds_has_no_starter_though_the_pod_sets_the_address(
+    server: WorkflowEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the pod's ``TEMPORAL_ADDRESS`` set, the engine's own default settings would carry it
+    (so ``build`` would open a starter); ``default_engine_settings`` does not."""
+    from ingestion.engine.bootstrap import Settings as EngineSettings  # type: ignore[attr-defined]
+
+    from llm_ingestion_workers.worker import default_engine_settings
+
+    for k, v in {
+        "APP_ENV": "test",
+        "TEMPORAL_ADDRESS": server.client.service_client.config.target_host,
+        "DATABASE_URL": DATABASE_URL,
+        "QDRANT_URL": f"http://localhost:{QDRANT_PORT}",
+        "RG_BASE_URL": "http://127.0.0.1:1",
+    }.items():
+        monkeypatch.setenv(k, v)
+    assert EngineSettings().temporal_address, (
+        "the control: the engine's own default reads the pod's"
+    )
+    assert default_engine_settings().temporal_address is None

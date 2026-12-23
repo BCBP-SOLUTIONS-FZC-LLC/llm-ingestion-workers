@@ -7,16 +7,25 @@ administrative route in the Ingestion Service (ING SEC-17), so nothing here writ
 
 from __future__ import annotations
 
+import random
 import re
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from temporalio.client import Client
+from temporalio.client import Client, WorkflowHistory
+from temporalio.common import WorkflowIDReusePolicy
+from temporalio.converter import DataConverter
+from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.service import RPCError
 
 from llm_ingestion_workers.errors import CANCEL_ID, HOLD_REASONS, WAIT_ID
 from llm_ingestion_workers.operator.audit import AuditLog
+from llm_ingestion_workers.queues import INGEST_QUEUE
+from llm_ingestion_workers.types import IngestInput
 from llm_ingestion_workers.versioning.audit import scan
+from llm_ingestion_workers.versioning.replay import replay_all
 from llm_ingestion_workers.workflows import names, patches
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -24,6 +33,12 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 class Refused(Exception):
     """The arguments are not accepted; the message says which and never echoes a value."""
+
+
+# What ``restart`` asks before it starts anything: the engine's ``version_state`` for the version
+# under the given tenant, as plain codes ``(state, tombstone)``, or None when the tenant has no such
+# version (the engine's row-level security makes another tenant's version look absent).
+VersionLookup = Callable[[str, str], Awaitable[tuple[str, str] | None]]
 
 
 async def held(client: Client, audit: AuditLog, reason: str) -> list[str]:
@@ -66,20 +81,76 @@ async def cancel(
     audit.write("cancel", "ok", workflow_id=workflow_id)
 
 
-class NotBuilt(Exception):
-    """The thing the command asks for does not exist yet."""
+async def restart(
+    client: Client,
+    audit: AuditLog,
+    tenant_id: str,
+    version_id: str,
+    attempt: int = 0,
+    *,
+    lookup: VersionLookup,
+) -> bool:
+    """Start ``ingest:{version}:{attempt}`` again: what J2 does for a version whose run was lost.
 
-
-def restart(audit: AuditLog, version_id: str) -> None:
-    """Not built: the Ingestion Service has no J2 sweep and no starter to ask (ING LLD 13.4).
-
-    The request is recorded so that an operator's attempt is not silent, then it ends here.
+    The Ingestion Service has no administrative route (ING SEC-17), and J2 starts every due
+    `received` version of a tenant, not one chosen by an operator, so this starts the one workflow
+    the way the service's starter does: the same type, id, queue, input fields and the reuse policy
+    *allow duplicate failed only* (ING ST-4, ID-34; mirrored, not imported: ``tests`` compare the
+    two on a real server). A run that is open, or ended normally, answers "already started" and
+    changes nothing. The version is checked first, under the tenant given, through the engine
+    (``lookup``): a version the tenant does not have, one that is not `received`, or one whose
+    tombstone says `purged` is refused with nothing started, because a workflow that ends ``gone``
+    or ``not_mine`` ends normally and so uses up the id ``ingest:{version}:0`` (a later correct
+    restart, or J2, would then answer "already started"). Only attempt 0 is accepted (see below).
+    True when this call started the run.
     """
-    if not _UUID.fullmatch(version_id):
-        audit.write("restart", "refused", why="not_a_version_id")
-        raise Refused("the argument is not a document version id")
-    audit.write("restart", "not_built", document_version_id=version_id)
-    raise NotBuilt("restart is not built: the Ingestion Service has no J2 sweep or starter yet")
+    for what, value in (("tenant", tenant_id), ("version", version_id)):
+        if not _UUID.fullmatch(value):
+            audit.write("restart", "refused", why=f"not_a_{what}_id")
+            raise Refused(f"the {what} argument is not an id")
+    if attempt != 0:
+        # A retry (attempt 1 or more) is a ``ReindexVersionWorkflow`` by LLD 5.2, with a request id
+        # no operator has; the Ingestion Service's starter starts ``IngestVersionWorkflow`` for it.
+        # Until the two agree (IOQ-29) only the first ingest is restarted.
+        audit.write("restart", "refused", why="only_attempt_zero")
+        raise Refused("only the first ingest (attempt 0) is restarted: a retry is not agreed yet")
+    fields: dict[str, str | int] = {
+        "tenant_id": tenant_id,
+        "document_version_id": version_id,
+        "attempt": attempt,
+    }
+    audit.write("restart", "requested", **fields)
+    try:
+        found = await lookup(tenant_id, version_id)
+    except Exception:
+        audit.write("restart", "error", **fields)
+        raise
+    if found is None:
+        audit.write("restart", "refused", why="version_not_found")
+        raise Refused("this tenant has no such version: nothing was started")
+    state, tombstone = found
+    if state != "received":  # a state is a fixed code, not an id: safe to name
+        audit.write("restart", "refused", why="not_received")
+        raise Refused(f"the version is {state}, not received: nothing was started")
+    if tombstone == "purged":
+        audit.write("restart", "refused", why="tombstone_purged")
+        raise Refused("the version is purged: nothing was started")
+    try:
+        await client.start_workflow(
+            names.INGEST_WORKFLOW,
+            IngestInput(tenant_id, version_id, attempt, "", ""),
+            id=f"ingest:{version_id}:{attempt}",
+            task_queue=INGEST_QUEUE,
+            id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+        )
+    except WorkflowAlreadyStartedError:
+        audit.write("restart", "already_started", **fields)
+        return False
+    except Exception:
+        audit.write("restart", "error", **fields)
+        raise
+    audit.write("restart", "ok", **fields)
+    return True
 
 
 @dataclass
@@ -128,5 +199,77 @@ async def patch_audit(
         "error" if report.problems else "ok",
         removable=report.removable,
         kept=sorted(p for p, n in report.open_before.items() if n),
+    )
+    return report
+
+
+@dataclass
+class ReplayReport:
+    """What ``replay-live`` found: per workflow type, how many histories and which failed."""
+
+    sampled: dict[str, int] = field(default_factory=dict)
+    failed: dict[str, list[str]] = field(default_factory=dict)  # type -> workflow ids
+
+    @property
+    def ok(self) -> bool:
+        """True when every sampled history replayed."""
+        return not self.failed
+
+
+async def replay_live(
+    client: Client,
+    audit: AuditLog,
+    workflows: Mapping[str, type],
+    data_converter: DataConverter,
+    *,
+    hours: int = 24,
+    limit: int = 50,
+    rng: random.Random | None = None,
+) -> ReplayReport:
+    """Replay a sample of the last ``hours`` of closed workflows against the code (LLD 17.2).
+
+    The nightly job of the release gate: per workflow type, up to ``limit`` closed runs chosen at
+    random, their histories read and replayed with this build's workflow code. A history that no
+    longer replays is the failure IWAL-1 would page on after a deploy, found before one. The
+    command reads and replays; it starts, signals and cancels nothing, and the codec key it is
+    given should be mounted read-only. The audit record holds counts only: an unattended Job writes
+    it to the central log, and a workflow id carries a version or tenant id, which no log may hold
+    (IWD-6). The ids of the failures are in the returned report, for the caller to show an
+    operator who asked for them. (A replay re-encodes the commands the code issues, so the key
+    cannot be decode-only: the property is the job's, not the key's.)
+    """
+    rng = rng or random.Random()
+    audit.write("replay-live", "requested", hours=hours, limit=limit, types=sorted(workflows))
+    since = (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    report = ReplayReport()
+    try:
+        for name, cls in sorted(workflows.items()):
+            query = (
+                f'WorkflowType = "{name}" AND ExecutionStatus != "Running" '
+                f'AND CloseTime > "{since}"'
+            )
+            found = [(w.id, w.run_id) async for w in client.list_workflows(query)]
+            chosen = rng.sample(found, min(limit, len(found)))
+            report.sampled[name] = len(chosen)
+            histories: dict[str, WorkflowHistory] = {}
+            for wid, run_id in chosen:
+                try:
+                    histories[f"{wid}|{run_id}"] = await client.get_workflow_handle(
+                        wid, run_id=run_id
+                    ).fetch_history()
+                except RPCError:
+                    # retention removed it after the list; the error text names the id
+                    report.sampled[name] -= 1
+            for key, err in (await replay_all([cls], histories, data_converter)).items():
+                if err is not None:
+                    report.failed.setdefault(name, []).append(key.split("|")[0])
+    except Exception:
+        audit.write("replay-live", "error", hours=hours)
+        raise
+    audit.write(
+        "replay-live",
+        "ok" if report.ok else "failed",
+        sampled=sum(report.sampled.values()),
+        failed=sum(len(ids) for ids in report.failed.values()),
     )
     return report

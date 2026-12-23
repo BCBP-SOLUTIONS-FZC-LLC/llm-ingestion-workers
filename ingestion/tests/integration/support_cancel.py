@@ -16,6 +16,7 @@ from temporalio.worker import Worker
 from llm_ingestion_workers.activities.cancel import CancelActivities
 from llm_ingestion_workers.activities.control import ControlActivities
 from llm_ingestion_workers.activities.engine_api import EngineApi
+from llm_ingestion_workers.activities.ingest import IngestActivities
 from llm_ingestion_workers.queues import INGEST_CONTROL_QUEUE, INGEST_QUEUE, ROLE_QUEUES
 from tests.integration.stack import Stack
 from tests.workflow.cancel_probe import CancelAndSupersede
@@ -28,11 +29,12 @@ async def cancel_workers(
     """``extra`` are more workflows for the work queue (the re-index workflow, for one)."""
     from llm_ingestion_workers.workflows.ingest import IngestVersionWorkflow
 
-    acts = ControlActivities(EngineApi(stack.engine.context))
+    port = EngineApi(stack.engine.context)
+    acts, ingest = ControlActivities(port), IngestActivities(port)
     cancel = CancelActivities(client, poll_s=0.2)
     by_name = {
         getattr(a, n).__temporal_activity_definition.name: getattr(a, n)
-        for a in (acts, cancel)
+        for a in (acts, ingest, cancel)
         for n in dir(a)
         if hasattr(getattr(a, n, None), "__temporal_activity_definition")
     }

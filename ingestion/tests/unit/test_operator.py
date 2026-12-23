@@ -76,22 +76,92 @@ async def test_an_erase_is_not_cancelled_without_its_id_repeated(
     assert [r["result"] for r in lines(f)] == ["refused"]
 
 
-def test_restart_is_recorded_and_says_it_is_not_built(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("tenant", "version", "attempt"),
+    [("../etc", V, 0), (V, "../etc", 0), (V, V, -1), (V, V, 1), ("", V, 0)],
+    ids=["tenant", "version", "negative_attempt", "a_retry", "empty"],
+)
+async def test_restart_refuses_what_is_not_an_id_or_a_count_and_never_echoes_it(
+    tmp_path: Path, tenant: str, version: str, attempt: int
+) -> None:
     f = tmp_path / "audit"
-    with pytest.raises(commands.NotBuilt, match="not built"):
-        commands.restart(AuditLog(str(f)), V)
-    (rec,) = lines(f)
-    assert (rec["result"], rec["document_version_id"]) == ("not_built", V)
-
-
-def test_restart_refuses_what_is_not_a_version_id(tmp_path: Path) -> None:
     with pytest.raises(commands.Refused):
-        commands.restart(AuditLog(str(tmp_path / "audit")), "../etc")
+        await commands.restart(
+            None,
+            AuditLog(str(f)),
+            tenant,
+            version,
+            attempt,
+            lookup=_never,  # type: ignore[arg-type]
+        )
+    (rec,) = lines(f)
+    assert rec["result"] == "refused" and "etc" not in json.dumps(rec)
+
+
+async def _never(tenant: str, version: str) -> tuple[str, str] | None:
+    raise AssertionError("the engine must not be asked about a bad argument")
+
+
+@pytest.mark.parametrize(
+    ("answer", "why", "text"),
+    [
+        (None, "version_not_found", "no such version"),
+        (("quarantined", ""), "not_received", "quarantined, not received"),
+        (("indexed", ""), "not_received", "indexed, not received"),
+        (("received", "purged"), "tombstone_purged", "purged"),
+    ],
+    ids=["absent_or_another_tenants", "quarantined", "indexed", "purged"],
+)
+async def test_restart_refuses_before_it_starts_anything_so_the_id_is_not_used_up(
+    tmp_path: Path, answer: tuple[str, str] | None, why: str, text: str
+) -> None:
+    """The client is None: a start would fail loudly. The record names the reason, never an id."""
+    f = tmp_path / "audit"
+
+    async def lookup(tenant: str, version: str) -> tuple[str, str] | None:
+        return answer
+
+    with pytest.raises(commands.Refused, match=text):
+        await commands.restart(None, AuditLog(str(f)), V, V, 0, lookup=lookup)  # type: ignore[arg-type]
+    assert [(r["result"], r.get("why")) for r in lines(f)] == [
+        ("requested", None),
+        ("refused", why),
+    ]
+
+
+async def test_restart_records_an_error_when_the_engine_cannot_answer(tmp_path: Path) -> None:
+    f = tmp_path / "audit"
+
+    async def lookup(tenant: str, version: str) -> tuple[str, str] | None:
+        raise ConnectionError("engine down")
+
+    with pytest.raises(ConnectionError):
+        await commands.restart(None, AuditLog(str(f)), V, V, 0, lookup=lookup)  # type: ignore[arg-type]
+    assert [r["result"] for r in lines(f)] == ["requested", "error"]
+
+
+async def test_the_command_line_patch_audit_names_the_registered_patch_with_no_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Before the first deploy a patch has no ``introduced`` time, and the audit says so (exit 1).
+
+    The registry holds ``erase-objects-and-caches``; the empty-registry path is the next test.
+    """
+    f = tmp_path / "audit"
+    assert await cli.run(["--audit-file", str(f), "patch-audit"]) == 1
+    assert "no introduced time: erase-objects-and-caches" in capsys.readouterr().err
+    assert [r["result"] for r in lines(f)] == ["requested", "error"]
 
 
 async def test_the_command_line_runs_patch_audit_with_an_empty_registry_and_no_server(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from llm_ingestion_workers.workflows import patches
+
+    monkeypatch.setattr(patches, "REGISTRY", {})
+    monkeypatch.setattr(
+        commands, "scan", lambda _root: type("P", (), {"ids": set(), "violations": []})()
+    )
     f = tmp_path / "audit"
     assert await cli.run(["--audit-file", str(f), "patch-audit"]) == 0
     assert "no patches registered" in capsys.readouterr().out
@@ -126,8 +196,14 @@ def test_the_command_line_needs_a_place_for_the_audit_record(
     assert "--audit-file" in capsys.readouterr().err
 
 
-async def test_the_command_line_ends_restart_with_exit_1(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert await cli.run(["--audit-file", str(tmp_path / "a"), "restart", V]) == 1
-    assert "not built" in capsys.readouterr().err
+def test_restart_names_the_tenant_on_the_command_line(tmp_path: Path) -> None:
+    argv = ["--audit-file", str(tmp_path / "a"), "restart", "--tenant", V, V]
+    args = cli.parser().parse_args(argv)
+    assert (args.command, args.tenant, args.attempt, args.document_version_id) == (
+        "restart", V, 0, V,
+    )  # fmt: skip
+
+
+def test_replay_live_is_a_command_and_asks_for_no_id(tmp_path: Path) -> None:
+    args = cli.parser().parse_args(["--audit-file", str(tmp_path / "a"), "replay-live"])
+    assert (args.command, args.hours, args.limit, args.show_ids) == ("replay-live", 24, 50, False)

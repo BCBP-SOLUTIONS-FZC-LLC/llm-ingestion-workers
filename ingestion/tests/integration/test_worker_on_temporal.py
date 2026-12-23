@@ -393,7 +393,7 @@ def test_main_with_no_environment_exits_2_naming_settings_and_no_value() -> None
 def test_main_with_a_secret_set_never_prints_it() -> None:
     env = {k: v for k, v in os.environ.items() if k.upper() not in _SETTING_NAMES}
     env |= {
-        "KEY_SERVICE_TOKEN": "s3cr3t-token",
+        "OPENBAO_TOKEN_FILE": "/s3cr3t-token-path",
         "WORKER_ROLE": "erase",
         "TEMPORAL_ADDRESS": "x:1",
         "APP_ENV": "local",
@@ -402,8 +402,8 @@ def test_main_with_a_secret_set_never_prints_it() -> None:
         [sys.executable, "-m", "llm_ingestion_workers.worker"],
         capture_output=True, text=True, check=False, cwd="/", env=env,
     )  # fmt: skip
-    assert done.returncode == 2 and "KEY_SERVICE_TOKEN" in done.stderr
-    assert "s3cr3t-token" not in done.stderr + done.stdout
+    assert done.returncode == 2 and "OPENBAO_TOKEN_FILE" in done.stderr
+    assert "s3cr3t-token-path" not in done.stderr + done.stdout
 
 
 _SETTING_NAMES = {f.upper() for f in worker_mod.Settings.model_fields} | {"APP_ENV", "ENVIRONMENT"}

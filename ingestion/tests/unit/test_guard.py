@@ -181,6 +181,11 @@ def test_supersede_and_reindex() -> None:
         (EraseDecision("proceed"), Outcome(kind="ok", code="proceed")),
         (EraseDecision("abandon"), Outcome(kind="gone", code="abandoned")),
         (EraseDecision("wait", seconds=600), Outcome(kind="wait", seconds=600)),
+        (
+            EraseDecision("wait", seconds=900, code="tenant_soak"),
+            Outcome(kind="wait", code="tenant_soak", seconds=900),
+        ),
+        (EraseDecision("wait", seconds=60, code=SECRET), Outcome(kind="wait", seconds=60)),
         (EraseDecision("refuse", code="iam_denied"), Outcome(kind="refuse", code="iam_denied")),
         (EraseDecision("refuse", code=SECRET), Outcome(kind="refuse", code="unclassified")),
         (EraseDecision("refuse"), Outcome(kind="refuse", code="unclassified")),

@@ -47,7 +47,8 @@ groups:
       # after 23 to 24 hours (activity in the last hour and in the hour 23 hours ago). A hold wait
       # can be as long as 3,600 s, so one wait can span a whole window and the rule can miss it. Not covered:
       # an erase that waits for something that emits no metric, a cancelled erase (IWC-9), a tenant
-      # purge past day 5 (the tenant scope is not built), and a purged tombstone with a live
+      # purge past day 5 (the tenant scope is built since engine 0.4.0, untagged, but no metric carries
+      # a purge's age), and a purged tombstone with a live
       # version (the service's sweep, not built).
       - alert: AL8EraseStillRetrying
         expr: >-

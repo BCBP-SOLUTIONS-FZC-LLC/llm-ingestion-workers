@@ -27,7 +27,7 @@ roles:
   - name: ingest
     queue: llm-ingestion
     serviceAccount: { name: llm-ingestion-workers-ingest, irsaRoleArn: "" }
-    secretName: llm-ingestion-workers-ingest-secrets            # DATABASE_URL, KEY_SERVICE_TOKEN, ...
+    secretName: llm-ingestion-workers-ingest-secrets            # DATABASE_URL, OPENBAO_ADDR, OPENBAO_AUTH_ROLE, ... (the key service is the ingest role's only)
     temporalTlsSecretName: llm-ingestion-workers-ingest-temporal-tls   # tls.crt and tls.key
     codecKey: { secretName: llm-ingestion-workers-ingest-codec-key, keyId: "" }   # keyId required, for example k1
     minReplicas: 2
@@ -56,6 +56,16 @@ worker:
   maxConcurrentWorkflowTasks: 16
   shutdownGraceSeconds: 300
   terminationMarginSeconds: 60
+
+# The nightly replay of sampled closed histories against this build's workflow code (Ingestion
+# Workers LLD 17.2). One CronJob per role. Off until a namespace exists and the Temporal authorizer
+# lets the role's certificate read histories (IOQ-2).
+nightlyReplay:
+  enabled: false
+  schedule: "17 2 * * *"
+  hours: 24            # how far back closed runs are sampled
+  limit: 50            # runs sampled per workflow type
+  deadlineSeconds: 3600
 
 podMonitor:
   enabled: false     # needs the Prometheus Operator CRDs; turn on per environment (IOQ-20: whether Platform scrapes)

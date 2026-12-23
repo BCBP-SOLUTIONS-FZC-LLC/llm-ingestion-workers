@@ -90,8 +90,10 @@ def test_field_names_follow_the_lld() -> None:
         "not_before",
     ]
     assert names["PromotionInput"] == ["tenant_id", "migration_id", "trace_id", "deadline"]
-    assert names["Outcome"] == ["kind", "code", "stage", "counts", "seconds"]
-    assert names["Continuation"] == ["active_seconds", "hold_started_at", "stage"]
+    assert names["Outcome"] == ["kind", "code", "stage", "counts", "seconds", "ref", "ids"]
+    assert names["Continuation"] == [
+        "active_seconds", "hold_started_at", "stage", "ir_ref", "set_ref",
+    ]  # fmt: skip
     assert names["VersionView"] == [
         "state",
         "tombstone",
@@ -123,6 +125,9 @@ def test_outcome_kinds_are_the_six_of_the_lld() -> None:
         plain.PromotionInput("t", "m", "tr", 1_800_000_000),
         plain.Outcome("wait", code="IAM_WAIT", counts={"points": 3}, seconds=600),
         plain.Continuation(100, 0, "parse"),
+        plain.Continuation(100, 5, "chunk", ir_ref="t/ingestion/v/ir/" + "a" * 64 + ".json"),
+        plain.Outcome("ok", counts={"chunks": 3}, ref="t/ingestion/v/chunks/x.json"),
+        plain.Outcome("ok", ids=("ingest:a:0", "ingest:b:1")),
         plain.VersionView("indexed", "deleted", "", 2, True),
         plain.OpenWorkIds(("ingest:a:0",), ("erase:tender:b",)),
     ],
@@ -133,3 +138,19 @@ async def test_round_trip_through_temporals_converter(value: object) -> None:
     converter = DataConverter.default
     payloads = await converter.encode([value])
     assert await converter.decode(payloads, [type(value)]) == [value]
+
+
+async def test_a_payload_recorded_before_the_object_keys_existed_still_decodes() -> None:
+    """``ref``, ``ids`` and the two ``Continuation`` keys default to empty (histories and memos
+    written before them replay; no recorded payload needs a new field)."""
+    converter = DataConverter.default
+    old_outcome = await converter.encode(
+        [{"kind": "wait", "code": "", "stage": "", "counts": {}, "seconds": 600}]
+    )
+    [out] = await converter.decode(old_outcome, [plain.Outcome])
+    assert out == plain.Outcome("wait", seconds=600) and out.ref == "" and out.ids == ()
+    old_memo = await converter.encode(
+        [{"active_seconds": 9, "hold_started_at": 0, "stage": "parse"}]
+    )
+    [cont] = await converter.decode(old_memo, [plain.Continuation])
+    assert cont == plain.Continuation(9, 0, "parse") and cont.ir_ref == cont.set_ref == ""

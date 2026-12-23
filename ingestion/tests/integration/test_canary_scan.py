@@ -15,12 +15,12 @@ engine error whose text holds the canary. The scan then looks for the canary in:
 
 Each channel has a control: the same scan, with the canary put there on purpose, must find it.
 
-What this does NOT cover: ``parse``, ``chunk``, ``enrich`` and ``embed_store`` do not exist in the
-engine yet, and they are the functions that hold document text in memory. The canary reaches the
-engine today only as stored rows and points, which the erase and quarantine steps read and delete.
-Re-run it (the same scan, the same channels) when those functions are wrapped. Activity inputs are
-not planted: a workflow's own arguments are in its history by definition, and the plain types
-carry no text field (``test_types_and_payloads``).
+This file plants the canary in stored rows and points (the erase and quarantine steps read and
+delete them). ``parse`` and ``chunk``, which hold document text in memory, are scanned the same way
+in ``test_canary_scan_ingest.py`` (a canary in the text of a real sealed document). ``enrich`` and
+``embed_store`` have no real run to scan: ``embed_store`` refuses an unenriched set, and ``enrich``
+is not built. Activity inputs are not planted: a workflow's own arguments are in its history by
+definition, and the plain types carry no text field (``test_types_and_payloads``).
 """
 
 from __future__ import annotations
@@ -148,8 +148,11 @@ def worker(client: Client, stack: Stack, tracer: Any) -> Worker:
 
 async def run_one(
     client: Client, sinks: Sinks, name: str, *args: Any, watch_beats: bool = False
-) -> None:
-    """One real workflow run of one activity; its history, failures and beats go to ``sinks``."""
+) -> Outcome | None:
+    """One real workflow run of one activity; its history, failures and beats go to ``sinks``.
+
+    Returns the activity's ``Outcome``, or None when the run failed (the failure is in ``sinks``).
+    """
     h: WorkflowHandle[OneActivity, Outcome] = await client.start_workflow(
         OneActivity.run, args=[name, list(args), 1], id=f"canary-{uuid.uuid4()}", task_queue=QUEUE
     )
@@ -159,7 +162,7 @@ async def run_one(
             for a in (await h.describe()).raw_description.pending_activities:
                 sinks.heartbeats.append(a.heartbeat_details.SerializeToString())
         await asyncio.wait({result}, timeout=0.2)
-    await asyncio.gather(result, return_exceptions=True)  # a failed run is a result here
+    [got] = await asyncio.gather(result, return_exceptions=True)  # a failed run is a result here
     async for ev in h.fetch_history_events():
         sinks.histories.append(ev.SerializeToString())
         for attrs in (
@@ -168,6 +171,7 @@ async def run_one(
         ):
             if ev.HasField(attrs):
                 sinks.failures.append(getattr(ev, attrs).failure.SerializeToString())
+    return got if isinstance(got, Outcome) else None
 
 
 def collect(sinks: Sinks, exporter: InMemorySpanExporter, caplog: Any, capfd: Any) -> Sinks:

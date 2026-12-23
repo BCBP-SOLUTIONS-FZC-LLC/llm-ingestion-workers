@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Any
 
 import asyncpg
+import pytest
 from ingestion.domain.chunks import Chunk
 from ingestion.domain.collections import CollectionRef
+from ingestion.domain.ledger import ledger_id
 from ingestion.domain.lifecycle import State
 from ingestion.engine.bootstrap import Engine, build
 from ingestion.infrastructure.config import Settings
@@ -29,8 +31,10 @@ from ingestion.infrastructure.postgres.chunks import PgChunks
 from ingestion.infrastructure.postgres.engine_repo import PgEngineQueries
 from ingestion.infrastructure.postgres.versions import PgVersions
 from ingestion.infrastructure.qdrant import QdrantIndex
+from ingestion.infrastructure.storage.s3 import S3Store, open_s3
 from qdrant_client import AsyncQdrantClient
 from temporalio.testing import ActivityEnvironment
+from valkey.asyncio import Valkey
 
 # A checkout of the Ingestion Service. The engine is installed from its tag; this checkout only
 # supplies scripts/rg_migrate.py, its own migrations/corpus (the wheel does not ship them) and R&G's
@@ -50,6 +54,37 @@ CLOSED_PORT_RG = "http://127.0.0.1:1"
 RG_URL = os.environ.get("RG_BASE_URL", "http://127.0.0.1:28080")
 IAM_URL = os.environ.get("IAM_PEER_URL", "http://127.0.0.1:28181")  # IAM's real image, our compose
 DIM = 8
+# floci, the AWS emulator of the service's ``make floci-up``, stands in for Platform's S3 for Built
+# only, never Proven (build tracker section 4b). The names are the service's own local ones.
+FLOCI_PORT = int(os.environ.get("ING_FLOCI_PORT", "24566"))
+FLOCI_URL = f"http://localhost:{FLOCI_PORT}"
+REGION = "eu-west-1"
+WORKING_BUCKET, SOURCE_BUCKET, LEDGER_BUCKET = (
+    "ingestion-dev-objects",
+    "ingestion-dev-source",
+    "ingestion-dev-ledger",
+)
+VALKEY_URL = f"redis://localhost:{os.environ.get('ING_VALKEY_PORT', '26381')}"
+
+
+def floci_is_up() -> bool:
+    import socket
+
+    try:
+        with socket.create_connection(("localhost", FLOCI_PORT), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def need_floci() -> None:
+    """Skip, or fail when ``REQUIRE_FLOCI=1``, so a missing emulator cannot hide a gap."""
+    if floci_is_up():
+        return
+    msg = f"floci is not running on {FLOCI_URL} (make floci-up in the Ingestion Service)"
+    if os.environ.get("REQUIRE_FLOCI") == "1":
+        pytest.fail(msg)
+    pytest.skip(msg)
 
 
 async def stack_is_up() -> bool:
@@ -100,6 +135,10 @@ class Stack:
     qdrant: AsyncQdrantClient
     index: QdrantIndex
     collections: list[str] = field(default_factory=list)
+    s3: S3Store | None = (
+        None  # the test's own client on the working bucket (floci), to seed and read
+    )
+    valkey: Valkey | None = None
 
     async def connect(self, role: str | None = None) -> asyncpg.Connection:
         return await asyncpg.connect(_dsn(self.db_name, role))
@@ -271,10 +310,75 @@ class Stack:
         finally:
             await c.close()
 
+    async def put_object(self, key: str, body: bytes = b"intermediate") -> None:
+        """One object in the working bucket (floci), as an intermediate of the ingest would be."""
+        assert self.s3 is not None, "call need_floci() first"
+        await self.s3.put(WORKING_BUCKET, key, body)
+
+    async def objects(self, prefix: str) -> int:
+        """Object versions and delete markers under ``prefix`` in the working bucket."""
+        assert self.s3 is not None, "call need_floci() first"
+        return len(await self.s3.list_versions(WORKING_BUCKET, prefix))
+
+    async def put_cache(self, tenant: uuid.UUID, cache: str, discriminator: str) -> None:
+        """One Valkey key shaped ``{tenant}:{cache}:{discriminator}`` (the service's convention)."""
+        assert self.valkey is not None, "call need_floci() first"
+        await self.valkey.set(f"{tenant}:{cache}:{discriminator}", "1", ex=600)
+
+    async def caches(self, tenant: uuid.UUID) -> int:
+        """Keys of the tenant still in Valkey."""
+        assert self.valkey is not None, "call need_floci() first"
+        return len([k async for k in self.valkey.scan_iter(match=f"{tenant}:*", count=500)])
+
+    async def registry(self, tenant: uuid.UUID, status: str | None = None) -> str | None:
+        """Set (when ``status`` is given) and read the tenant's ``tenant_registry`` status."""
+        c = await self.connect()
+        try:
+            if status:
+                await c.execute(
+                    "INSERT INTO ingestion.tenant_registry (tenant_id, status) VALUES ($1, $2) "
+                    "ON CONFLICT (tenant_id) DO UPDATE SET status = EXCLUDED.status",
+                    tenant, status,
+                )  # fmt: skip
+            r = await c.fetchval(
+                "SELECT status::text FROM ingestion.tenant_registry WHERE tenant_id = $1", tenant
+            )
+            return None if r is None else str(r)
+        finally:
+            await c.close()
+
+    async def purge_intent(self, tenant: uuid.UUID, left_s: int = 0) -> int:
+        """What the consumer commits on ``TenantMembershipsPurged``: the registry flipped to
+        `purging` and the tenant's ledger intent, started so that ``left_s`` seconds of the soak
+        are left (the engine's gate counts the soak from this row, never from the caller).
+        Returns the instant the soak ends, the ``not_before`` the consumer passes the workflow."""
+        soak = self.engine.context.limits.tenant_purge_soak_s
+        c = await self.connect()
+        try:
+            await c.execute(
+                "INSERT INTO ingestion.tenant_registry (tenant_id, status) VALUES ($1, 'purging') "
+                "ON CONFLICT (tenant_id) DO UPDATE SET status = 'purging'",
+                tenant,
+            )
+            started = await c.fetchval(
+                "INSERT INTO ingestion.erasure_ledger (ledger_id, tenant_id, scope, target_id, "
+                "started_at) VALUES ($1, $2, 'tenant', $2, now() - make_interval(secs => $3)) "
+                "ON CONFLICT (scope, target_id) DO UPDATE SET started_at = EXCLUDED.started_at "
+                "RETURNING extract(epoch from started_at)",
+                ledger_id("tenant", tenant), tenant, float(soak - left_s),
+            )  # fmt: skip
+        finally:
+            await c.close()
+        return int(started) + soak
+
     async def close(self) -> None:
         for name in self.collections:
             await self.qdrant.delete_collection(name)
         await self.qdrant.close()
+        if self.s3 is not None:
+            await self.s3.aclose()
+        if self.valkey is not None:
+            await self.valkey.aclose()
         await self.engine.aclose()
         admin = await asyncpg.connect(ADMIN_DSN)
         try:
@@ -293,8 +397,22 @@ def _rg_apply() -> Any:
     return mod.apply
 
 
-async def open_stack(rg_url: str = CLOSED_PORT_RG, iam_url: str | None = None) -> Stack:
-    """Create and migrate a database (R&G's migrations first, then ours), build the real engine."""
+async def open_stack(
+    rg_url: str = CLOSED_PORT_RG,
+    iam_url: str | None = None,
+    *,
+    extra: dict[str, Any] | None = None,
+    environment: str = "test",
+) -> Stack:
+    """Create and migrate a database (R&G's migrations first, then ours), build the real engine.
+
+    The engine gets the working bucket and the ledger bucket on floci and the stack's Valkey when
+    floci is up, so ``delete_objects``, ``delete_caches`` and the four-way ``verify`` have what
+    they need (a context without them raises ``ValueError``). Without floci the engine has no S3,
+    and a test that needs it calls ``need_floci``. ``extra`` adds engine settings (the ingest
+    stages' OpenBao address and token file, the profile catalogue, the embed batch size) and
+    ``environment`` is ``local`` for the one that reads a token file (the library's rule).
+    """
     name = "wrk_t_" + uuid.uuid4().hex[:12]
     admin = await asyncpg.connect(ADMIN_DSN)
     try:
@@ -303,16 +421,31 @@ async def open_stack(rg_url: str = CLOSED_PORT_RG, iam_url: str | None = None) -
         await admin.close()
     await _rg_apply()(_dsn(name, None), RG_DIR)
     await migrate(_dsn(name, None), SERVICE_DIR / "migrations" / "corpus")
+    emulator: dict[str, Any] = {}
+    if floci_is_up():
+        for k, v in (("AWS_ACCESS_KEY_ID", "test"), ("AWS_SECRET_ACCESS_KEY", "test")):
+            os.environ.setdefault(k, v)  # floci accepts any pair; never a real credential
+        emulator = {
+            "s3_endpoint_url": FLOCI_URL, "aws_region": REGION, "s3_bucket": WORKING_BUCKET,
+            "source_bucket": SOURCE_BUCKET, "ledger_bucket": LEDGER_BUCKET,
+            "valkey_url": VALKEY_URL,
+        }  # fmt: skip
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
-        environment="test",
+        environment=environment,
         database_url=_dsn(name, "ing_activity_login").replace(":25435/", f":{BOUNCER}/"),
         qdrant_url=QDRANT,
         rg_base_url=rg_url,
         iam_base_url=iam_url,
+        **emulator,
+        **(extra or {}),
     )
     qd = AsyncQdrantClient(url=QDRANT, timeout=30)
-    return Stack(name, await build(settings), qd, QdrantIndex(qd))
+    stack = Stack(name, await build(settings), qd, QdrantIndex(qd))
+    if emulator:
+        stack.s3 = await open_s3(settings)
+        stack.valkey = Valkey.from_url(VALKEY_URL)
+    return stack
 
 
-__all__ = ["IAM_URL", "Doc", "Stack", "act", "open_stack", "stack_is_up"]
+__all__ = ["IAM_URL", "Doc", "Stack", "act", "need_floci", "open_stack", "stack_is_up"]

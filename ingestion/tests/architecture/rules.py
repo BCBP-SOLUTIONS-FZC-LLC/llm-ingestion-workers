@@ -52,6 +52,7 @@ WORKER = f"{PKG}.worker"
 # workflows/ that may import temporalio.workflow.
 WORKFLOW_METRICS = f"{PKG}.observability.metrics"
 INIT_METRICS = {"init_metrics", "init_metrics_from_settings", "setup_observability"}
+PROCESS_ENTRY_POINTS = {"run", "version_lookup"}  # IWD-8: the worker and the operator's restart
 # ponytail: upper-case keywords only, so prose such as "select the queue from" is not flagged; SQL
 # written in lower case is caught by the driver-import rule, not here.
 SQL = re.compile(
@@ -252,14 +253,23 @@ def _calls(src: str, name: str) -> list[ast.Call]:
 
 
 def iwd8_bootstrap_in_worker_only(sources: Sources) -> list[str]:
-    """``ingestion.engine.bootstrap`` is imported in worker.py only, and ``build`` is called once there."""
+    """``ingestion.engine.bootstrap`` is imported in worker.py only; ``build`` is called once per process.
+
+    A process has one entry point in worker.py: ``run`` (the worker) and ``version_lookup`` (the
+    operator's ``restart``, its own process). Each calls ``build`` once and nothing else calls it.
+    """
     out = []
     for m, src in sources.items():
         names = [(n, line) for n, line in imports(m, src) if under(n, f"{ENGINE}.bootstrap")]
         if names and m != WORKER:
             out += [f"IWD-8: {m}:{line} imports {n}" for n, line in names]
-    if WORKER in sources and len(_calls(sources[WORKER], "build")) > 1:
-        out.append("IWD-8: worker.py calls build more than once")
+    if WORKER in sources:
+        for fn in ast.walk(ast.parse(sources[WORKER])):
+            if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            n = len(_calls(ast.unparse(fn), "build"))
+            if n > 1 or (n == 1 and fn.name not in PROCESS_ENTRY_POINTS):
+                out.append(f"IWD-8: worker.py {fn.name} calls build ({n}): one entry point, once")
     return out
 
 

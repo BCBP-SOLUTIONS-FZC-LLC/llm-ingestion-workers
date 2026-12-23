@@ -3,21 +3,21 @@
 # engine and the Python must match (Ingestion Workers LLD 3.5). .docker-digests records them; CI fails when the two
 # disagree. Dependencies come from the locked set only.
 #
-# The engine. Ingestion Workers LLD 4.6 pins it by git tag (engine-v0.3.0 in ingestion/pyproject.toml,
+# The engine. Ingestion Workers LLD 4.6 pins it by git tag (engine-v0.4.0 in ingestion/pyproject.toml,
 # its commit in uv.lock) and the build fetches it with a BuildKit secret (id gh_token), never written to a layer:
 #   make docker-build        (passes --secret id=gh_token,env=GO_PRIVATE_TOKEN when that variable is set)
 
 FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
-FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
+FROM python:3.14.11-slim-trixie@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS builder
 
 COPY --from=uv /uv /usr/local/bin/uv
 
-# A C toolchain for the build stage only: asyncpg (through the engine) has no wheel for Python 3.15
-# yet, so it is compiled here. git is for the engine's tag pin. The runtime stage has neither.
+# git is for the engine's tag pin, in the build stage only (the runtime stage has none). llm-ingestion
+# builds the same dependencies on this base with no compiler: every wheel exists for Python 3.14.
 # hadolint ignore=DL3008
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends gcc libc6-dev git && \
+    apt-get install -y --no-install-recommends git && \
     rm -rf /var/lib/apt/lists/*
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -43,12 +43,12 @@ RUN --mount=type=secret,id=gh_token,required=false \
     uv sync --locked --no-dev --no-editable --package llm-ingestion-workers; \
     git config --global --unset-all credential.helper || true
 
-FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.14.11-slim-trixie@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 ARG BUILD_VERSION=dev
 
 # Nothing installs at runtime: drop pip, whose vendored libraries a CVE scan can flag.
-RUN python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.15/site-packages/pip*
+RUN python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.14/site-packages/pip*
 
 # Fixes the pinned base lacks (the same packages llm-ingestion upgrades on the same base digest; `make
 # trivy` re-checks them): upgrade only those until the base is republished, then drop this layer.

@@ -27,9 +27,13 @@ quarantined before the liveness bound of 86,400 s**, except the exempt holds, wh
 | `dependency_paused` | the engine paused a dependency after repeated failures | the dependency named by the earlier holds |
 | `retries_exhausted`, `unclassified` | a transient error used all attempts; `unclassified` is a defect and alerts at once | the activity's failure in history |
 
-The stages that call the key service, the Gateway, the Domain Profile Service and write to
-Qdrant (`intake_checks`, `parse`, `chunk`, `enrich`, `embed_store`) are not in the engine yet, so a
-hold from them cannot occur yet; today the workflows run `resolve_collection` and the erase steps.
+`parse` and `chunk` are in the engine (0.4.0, untagged) and hold for the key service
+(`key_service_unavailable`, a refused credential `key_access_denied`), the Gateway's OCR route
+(`ocr_unavailable`) and R&G's profile file (`profile_unavailable`); a document that is a scan with
+no OCR route holds until the liveness bound and is then quarantined. `intake_checks`, `enrich` and
+the store (`embed_store`, which the workflows do not run before `enrich` exists) are not built, so
+their holds cannot occur yet. Today the workflows run `resolve_collection`, `parse`, `chunk` and the
+erase steps.
 
 ## Act
 Restore the dependency. Held workflows retry by themselves; there is no step to release them.

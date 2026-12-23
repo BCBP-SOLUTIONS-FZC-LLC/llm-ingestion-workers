@@ -22,7 +22,12 @@ from collections.abc import Awaitable, Callable, Mapping
 
 from temporalio import activity
 
-from llm_ingestion_workers.activities.engine_api import HeartbeatPort, StopToken
+from llm_ingestion_workers.activities.engine_api import (
+    Cancelled,
+    HeartbeatPort,
+    Interrupted,
+    StopToken,
+)
 from llm_ingestion_workers.tuning import ACTIVITY_POLICIES
 
 BEATS_PER_TIMEOUT = 3
@@ -47,6 +52,7 @@ class Beat:
     def __init__(self) -> None:
         self.counts: dict[str, int] = {}
         self.stopping = False
+        self.shutdown = False  # the stop came from the worker shutting down, not from a cancel
 
     def port(self, details: Mapping[str, int]) -> None:
         """The engine's heartbeat port: remember the counts and send them now."""
@@ -66,7 +72,7 @@ class Beat:
     async def watch_shutdown(self) -> None:
         """Set the token when the worker starts to shut down (``SIGTERM``)."""
         await activity.wait_for_worker_shutdown()
-        self.stopping = True
+        self.shutdown = self.stopping = True
 
 
 async def _end(*tasks: asyncio.Task[None]) -> None:
@@ -93,7 +99,8 @@ async def stoppable[T](
     On cancellation the token is set and the call is awaited to its boundary, then
     ``CancelledError`` is raised whatever the engine answered (an ``Interrupted`` after a cancel
     is the cancel, not a retry). On worker shutdown the token is set and the engine's
-    ``Interrupted`` goes to the guard, which makes it a retryable failure.
+    ``Interrupted`` goes to the guard, which makes it a retryable failure; the engine's
+    ``Cancelled`` (``embed_store`` raises it for every stop) becomes ``Interrupted`` here too.
     """
     beat = Beat()
     helpers = [
@@ -110,9 +117,13 @@ async def stoppable[T](
                 if work.done():
                     raise
                 beat.stopping = cancelled = True  # wait for the boundary, do not drop the call
-            except BaseException:
+            except BaseException as e:
                 if cancelled:
                     raise asyncio.CancelledError from None
+                if isinstance(e, Cancelled) and beat.shutdown:
+                    # ``embed_store`` answers any stop with ``Cancelled``; a shutdown is not a
+                    # cancel, so the attempt must be retried on another pod, not end the workflow.
+                    raise Interrupted from None
                 raise
             else:
                 break

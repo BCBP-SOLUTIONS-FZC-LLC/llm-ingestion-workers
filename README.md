@@ -61,7 +61,7 @@ docs/                        lld/, build-tracker.md, adr/, module-map.md
 .github/                     workflows, scripts, templates
 ```
 
-Python 3.15 (the engine needs it; the range decision is the tech lead's and still open). The platform
+Python 3.14 and above (the engine's range, and `platform-encryption`'s limit; the range decision is the tech lead's, IOQ-30). The platform
 libraries arrive through the engine and are not imported here except `fastapicommon`.
 
 See also: [CONTRIBUTING.md](CONTRIBUTING.md), [VERSIONING.md](VERSIONING.md), [CHANGELOG.md](CHANGELOG.md),

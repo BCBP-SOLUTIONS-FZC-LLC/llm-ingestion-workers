@@ -1,9 +1,15 @@
 """``ReindexVersionWorkflow`` as far as the engine's steps go (LLD 6.2, 8.1).
 
-It plans the retry (``prepare_reindex``) and then runs the ingest step loop from ``parse``. The
-engine has no ``parse``, ``chunk``, ``enrich`` or ``embed_store`` yet, so ``REINDEX_STEPS`` is empty
-and a planned retry ends ``planned``. Steps join ``steps.STEPS`` in ``ingest.py`` and this loop
-picks them up from there.
+It plans the retry (``prepare_reindex``, which moves the version to ``parsing``, S-06) and then runs
+the ingest step loop from ``parse``: the intake steps already ran the first time. Like the ingest
+workflow it runs until the first step that is not built and ends there (``stepper.BUILT``): today
+``parse`` and ``chunk`` run and the run ends ``chunked``, before ``enrich``. A version that ends
+``chunked`` is still ``parsing`` and is not indexed.
+
+``prepare_reindex`` says whether the IR is still live (``keep_ir``). The workflow does not use it:
+no engine function returns the key of an IR already written, and ``parse`` is idempotent (the IR is
+content-addressed, finished OCR pages come from the cache), so parsing again is the retry whichever
+the plan says. This is the build's choice, recorded in the Ingestion Workers LLD 6.2.
 """
 
 from __future__ import annotations
@@ -12,18 +18,21 @@ from temporalio import workflow
 from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
-    from llm_ingestion_workers.tuning import WORKFLOW_ACTIVE_BOUND_SECONDS
     from llm_ingestion_workers.types import Continuation, ReindexInput
     from llm_ingestion_workers.workflows import names
     from llm_ingestion_workers.workflows.clock import ActiveClock
-    from llm_ingestion_workers.workflows.ingest import STEPS
-    from llm_ingestion_workers.workflows.reasons import bound_triple
-    from llm_ingestion_workers.workflows.stepper import CONTINUATION_MEMO, Stepper, epoch
+    from llm_ingestion_workers.workflows.patches import patched
+    from llm_ingestion_workers.workflows.stepper import (
+        CONTINUATION_MEMO,
+        ORDER,
+        Stepper,
+        epoch,
+    )
     from llm_ingestion_workers.workflows.steps import call
 
 # The steps a retry runs: everything from ``parse`` on. The intake steps already ran the first time.
 INTAKE_STEPS = ("resolve_collection", "intake_checks")
-REINDEX_STEPS = tuple(s for s in STEPS if s not in INTAKE_STEPS)
+REINDEX_STEPS = tuple(s for s in ORDER if s not in INTAKE_STEPS)
 # I-1 leaves the version ``quarantined`` and ``prepare_reindex`` moves it to ``parsing`` (S-06,
 # Ingestion Service LLD 10.1); a redelivery finds it already ``parsing``. Any other state is not
 # this workflow's. Ingestion Workers LLD 6.2 states the same two states (decided with the report).
@@ -36,12 +45,12 @@ class ReindexVersionWorkflow:
 
     @workflow.run
     async def run(self, inp: ReindexInput) -> str:
-        """Run to an end: ``gone``, ``not_mine``, ``quarantined`` or ``planned``."""
+        """Run to an end: ``gone``, ``not_mine``, ``quarantined``, ``planned`` or ``chunked``."""
         if inp.attempt < 1:
             raise ApplicationError("a re-index attempt is at least 1", non_retryable=True)
         cont = workflow.memo_value(CONTINUATION_MEMO, None, type_hint=Continuation)
         now = epoch(workflow.now())
-        steps = Stepper(inp, ActiveClock(cont.active_seconds if cont else 0, float(now)))
+        steps = Stepper(inp, ActiveClock(cont.active_seconds if cont else 0, float(now)), cont)
         stage = cont.stage if cont else "start"
         hold_started = cont.hold_started_at if cont and cont.hold_started_at else None
         if hold_started is not None:
@@ -59,17 +68,8 @@ class ReindexVersionWorkflow:
             )
             if plan.kind != "ok":  # a refused request: the engine said why and closed it
                 return names.END_GONE
-            stage = REINDEX_STEPS[0] if REINDEX_STEPS else ""
+            stage = REINDEX_STEPS[0]
 
-        for step in REINDEX_STEPS[REINDEX_STEPS.index(stage) :] if stage else ():
-            r = await steps.run_step(step, hold_started)
-            hold_started = None
-            if r.kind == "quarantine":
-                return names.END_QUARANTINED
-            if r.kind == "gone":
-                return names.END_GONE
-            if steps.clock.active(steps.epoch_now()) > WORKFLOW_ACTIVE_BOUND_SECONDS:
-                reason, stage_name, cause = bound_triple(step)
-                await steps.quarantine(reason, stage_name, cause)
-                return names.END_QUARANTINED
-        return names.END_PLANNED
+        if not patched("reindex-parse-chunk"):
+            return names.END_PLANNED  # as a run recorded before parse and chunk were wrapped ended
+        return await steps.pipeline(REINDEX_STEPS, stage, hold_started, names.END_INDEXED)

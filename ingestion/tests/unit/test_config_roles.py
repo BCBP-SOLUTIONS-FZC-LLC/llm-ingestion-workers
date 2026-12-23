@@ -13,9 +13,14 @@ from pydantic import ValidationError
 from llm_ingestion_workers.config import FOREIGN_SETTINGS, Settings
 
 LOCAL = {"APP_ENV": "local", "TEMPORAL_ADDRESS": "localhost:7233"}
-# What a role may hold of the four role-bound settings, by environment variable name.
+# What a role may hold of the role-bound settings, by environment variable name.
 OWN = {
-    "ingest": {"KEY_SERVICE_BASE_URL": "https://keys", "KEY_SERVICE_TOKEN": "tok-ingest"},
+    "ingest": {
+        "OPENBAO_ADDR": "https://keys",
+        "OPENBAO_CA_FILE": "/etc/ca.pem",
+        "OPENBAO_AUTH_ROLE": "ingestion-decrypt",
+        "OPENBAO_TOKEN_FILE": "/run/token",
+    },
     "erase": {"IAM_BASE_URL": "https://iam", "LEDGER_BUCKET": "ledger"},
 }
 FOREIGN = {"ingest": OWN["erase"], "erase": OWN["ingest"]}
@@ -62,7 +67,7 @@ def test_every_foreign_setting_is_named_at_once(monkeypatch: pytest.MonkeyPatch,
     assert all(name in str(e.value) for name in FOREIGN[role])
 
 
-def test_the_foreign_lists_are_the_four_settings_of_iws_12() -> None:
+def test_the_foreign_lists_are_the_role_bound_settings_of_iws_12() -> None:
     assert {r: {n.upper() for n in v} for r, v in FOREIGN_SETTINGS.items()} == {
         "erase": set(OWN["ingest"]),
         "ingest": set(OWN["erase"]),
@@ -76,8 +81,8 @@ def test_the_role_bound_names_are_the_engines_own() -> None:
 
 
 def test_an_empty_value_is_not_a_held_setting(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A chart that renders ``KEY_SERVICE_BASE_URL=`` on an erase pod holds nothing to refuse."""
-    monkeypatch.setenv("KEY_SERVICE_BASE_URL", "")
+    """A chart that renders ``OPENBAO_ADDR=`` on an erase pod holds nothing to refuse."""
+    monkeypatch.setenv("OPENBAO_ADDR", "")
     pod(monkeypatch, "erase", {})
 
 

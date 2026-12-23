@@ -52,8 +52,10 @@ async def erase_workers(client: Client, stack: Stack) -> AsyncIterator[None]:
         yield
 
 
-def erase_input(d: Doc, scope: str, target: uuid.UUID) -> EraseInput:
-    return EraseInput(scope, str(target), str(d.tenant), str(uuid.uuid4()), "trace-wh", 0)  # type: ignore[arg-type]
+def erase_input(d: Doc, scope: str, target: uuid.UUID, not_before: int = 0) -> EraseInput:
+    return EraseInput(  # type: ignore[arg-type]
+        scope, str(target), str(d.tenant), str(uuid.uuid4()), "trace-wh", not_before
+    )
 
 
 async def start_erase(client: Client, inp: EraseInput) -> WorkflowHandle:

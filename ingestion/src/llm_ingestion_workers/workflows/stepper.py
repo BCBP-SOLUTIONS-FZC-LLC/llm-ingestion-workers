@@ -12,15 +12,19 @@ from datetime import datetime
 from temporalio import workflow
 
 with workflow.unsafe.imports_passed_through():
+    import llm_ingestion_workers.tuning as tuning
     from llm_ingestion_workers.errors import HOLD_REASONS, UNCLASSIFIED
     from llm_ingestion_workers.observability.metrics import Metrics
     from llm_ingestion_workers.queues import INGEST_QUEUE
     from llm_ingestion_workers.tuning import HOLD_LIVENESS_BOUND_SECONDS
     from llm_ingestion_workers.types import Continuation, IngestInput, Outcome
+    from llm_ingestion_workers.workflows import names
+    from llm_ingestion_workers.workflows.cancel import cancel_and_supersede
     from llm_ingestion_workers.workflows.clock import ActiveClock
     from llm_ingestion_workers.workflows.reasons import (
         EXEMPT_HOLDS,
         STAGE_OF,
+        bound_triple,
         liveness_triple,
         timeout_triple,
     )
@@ -32,6 +36,17 @@ with workflow.unsafe.imports_passed_through():
     )
 
 CONTINUATION_MEMO = "continuation"
+
+# The steps of an ingest, in the order of LLD 6.1, and the ones whose engine function exists. The
+# run goes on until the first step that is not built and ends there with the name below: nothing is
+# skipped and nothing is faked. ``embed_store`` exists but is unreachable while ``enrich`` is not:
+# it refuses a chunk set that has not been enriched (a hold, then a quarantine after a day), so
+# the run must stop before it, not run it.
+ORDER = ("resolve_collection", "intake_checks", "parse", "chunk", "enrich", "embed_store")
+BUILT = frozenset({"resolve_collection", "parse", "chunk", "embed_store"})
+STOPS_AT = {"intake_checks": names.END_RESOLVED, "enrich": names.END_CHUNKED}
+# What a step hands to the next (an object key: an id, never content).
+HANDS_OVER = {"parse": "ir_ref", "chunk": "set_ref"}
 
 
 def epoch(now: datetime) -> int:
@@ -51,10 +66,15 @@ def hold_code(code: str) -> str:
 class Stepper:
     """The run of one version through its steps."""
 
-    def __init__(self, inp: IngestInput, clock: ActiveClock) -> None:
+    def __init__(
+        self, inp: IngestInput, clock: ActiveClock, cont: Continuation | None = None
+    ) -> None:
         self.inp = inp
         self.clock = clock
         self.metrics = Metrics(workflow.metric_meter())
+        # The keys the finished steps wrote; a continue-as-new in a hold carries them (LLD 5.7).
+        self.ir_ref = cont.ir_ref if cont else ""
+        self.set_ref = cont.set_ref if cont else ""
 
     def epoch_now(self) -> float:
         """Epoch seconds, from the workflow's clock only."""
@@ -63,8 +83,12 @@ class Stepper:
     def args(self, step: str) -> tuple[str, ...]:
         """The arguments of a step; a step joins its workflow together with them."""
         i = self.inp
-        if step == "resolve_collection":
+        if step in ("resolve_collection", "parse"):
             return (i.tenant_id, i.document_version_id, i.trace_id)
+        if step == "chunk":
+            return (i.tenant_id, i.document_version_id, self.ir_ref, i.trace_id)
+        if step == "embed_store":
+            return (i.tenant_id, i.document_version_id, self.set_ref, i.trace_id)
         raise KeyError(step)
 
     async def admit(self) -> None:
@@ -127,6 +151,8 @@ class Stepper:
                             active_seconds=self.clock.active(self.epoch_now()),
                             hold_started_at=hold_started,
                             stage=step,
+                            ir_ref=self.ir_ref,
+                            set_ref=self.set_ref,
                         )
                     },
                     task_queue=INGEST_QUEUE,
@@ -136,3 +162,37 @@ class Stepper:
                 self.metrics.gone(workflow.info().workflow_type)
                 return s
             n += 1
+
+    async def pipeline(
+        self,
+        order: tuple[str, ...],
+        stage: str,
+        hold_started: int | None,
+        done: str,
+        built: frozenset[str] = BUILT,
+    ) -> str:
+        """Run ``order`` from ``stage`` to an end (LLD 6.1, 6.2).
+
+        A quarantine or a purge ends the run; the first step whose engine function is not built
+        ends it with ``STOPS_AT``; a run that has gone through every step ends ``done`` (and, after
+        ``embed_store``, cancels and supersedes the lower versions it names, EA-7). ``built`` is
+        ``BUILT``; a test passes more to run the whole order against scripted steps (LI-15).
+        """
+        for step in order[order.index(stage) :]:
+            if step not in built:
+                return STOPS_AT[step]
+            r = await self.run_step(step, hold_started)
+            hold_started = None
+            if r.kind == "quarantine":
+                return names.END_QUARANTINED
+            if r.kind == "gone":
+                return names.END_GONE
+            if step in HANDS_OVER:
+                setattr(self, HANDS_OVER[step], r.ref)
+            if self.clock.active(self.epoch_now()) > tuning.WORKFLOW_ACTIVE_BOUND_SECONDS:
+                reason, stage_name, cause = bound_triple(step)
+                await self.quarantine(reason, stage_name, cause)
+                return names.END_QUARANTINED
+            for wid in r.ids:  # embed_store's lower versions that never reached indexed (EA-7)
+                await cancel_and_supersede(self.inp.tenant_id, wid, self.inp.trace_id)
+        return done

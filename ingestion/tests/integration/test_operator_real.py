@@ -165,3 +165,119 @@ async def test_patch_audit_asks_visibility_for_open_workflows_older_than_the_pat
         none_older = await commands.patch_audit(env.client, audit, registry(earlier), tmp_path)
         assert none_older.open_before == {"p1": 0} and none_older.removable == ["p1"]
         await commands.cancel(env.client, audit, wid)
+
+
+# ---- restart: the operator's start is the service's start (ING ST-4, J2) -----------------------
+
+
+async def first_event(handle: object) -> object:
+    history = await handle.fetch_history()  # type: ignore[attr-defined]
+    return history.events[0].workflow_execution_started_event_attributes
+
+
+def started_input(attrs: object) -> dict[str, object]:
+    return json.loads(attrs.input.payloads[0].data)  # type: ignore[attr-defined, no-any-return]
+
+
+async def test_restart_starts_a_lost_run_and_is_the_service_starters_start_on_a_real_server(
+    stack: Stack, env: WorkflowEnvironment, tmp_path: Path
+) -> None:
+    """The service's real ``TemporalStarter`` (what J2 uses) and ``commands.restart`` start the same
+    workflow: the same type, queue, input and the same reuse behaviour on the same ids. The version
+    is checked first through the real engine, so both versions are real `received` rows."""
+    from ingestion.infrastructure.temporal import TemporalStarter
+
+    from llm_ingestion_workers.queues import ERASE_QUEUE
+    from llm_ingestion_workers.worker import lookup_from
+
+    audit_file = tmp_path / "audit"
+    audit = AuditLog(str(audit_file), actor="op")
+    starter = TemporalStarter(env.client, INGEST_QUEUE, ERASE_QUEUE)
+    lookup = lookup_from(stack.engine)
+    d = await stack.doc()
+    tenant = str(d.tenant)
+    ours = await stack.version(d, 1, "received", placed=False)
+    theirs = await stack.version(d, 2, "received", placed=False)
+
+    async with cancel_workers(env.client, stack):
+        assert await commands.restart(env.client, audit, tenant, str(ours), lookup=lookup) is True
+        assert await starter.start_ingest(d.tenant, theirs, 0, "", "") is True
+        mine = env.client.get_workflow_handle(f"ingest:{ours}:0")
+        theirs_h = env.client.get_workflow_handle(f"ingest:{theirs}:0")
+        a, b = await first_event(mine), await first_event(theirs_h)
+        assert a.workflow_type.name == b.workflow_type.name == names.INGEST_WORKFLOW  # type: ignore[attr-defined]
+        assert a.task_queue.name == b.task_queue.name == INGEST_QUEUE  # type: ignore[attr-defined]
+        ia, ib = started_input(a), started_input(b)
+        assert ia == {**ib, "document_version_id": str(ours)}, "same fields, same values"
+        assert set(ia) == {
+            "tenant_id",
+            "document_version_id",
+            "attempt",
+            "trace_id",
+            "correlation_id",
+        }
+        # an open run is left alone, by both
+        assert await commands.restart(env.client, audit, tenant, str(ours), lookup=lookup) is False
+        assert await starter.start_ingest(d.tenant, theirs, 0, "", "") is False
+        await commands.cancel(env.client, audit, f"ingest:{ours}:0")
+        await commands.cancel(env.client, audit, f"ingest:{theirs}:0")
+
+    # a run that was terminated (a lost one) starts again under its own id
+    async with cancel_workers(env.client, stack):
+        v = await stack.version(d, 3, "received", placed=False)
+        first = await env.client.start_workflow(
+            names.INGEST_WORKFLOW, ingest_input(d, v), id=f"ingest:{v}:0", task_queue=INGEST_QUEUE
+        )
+        await until_held_state(stack, d, v)
+        await first.terminate()
+        assert await commands.restart(env.client, audit, tenant, str(v), lookup=lookup) is True
+        assert (await env.client.get_workflow_handle(f"ingest:{v}:0").describe()).status.name in (
+            "RUNNING",
+        )
+        assert await commands.restart(env.client, audit, tenant, str(v), lookup=lookup) is False, (
+            "it is open now"
+        )
+        await commands.cancel(env.client, audit, f"ingest:{v}:0")
+
+    results = [r["result"] for r in records(audit_file) if r["command"] == "restart"]
+    assert results == [
+        "requested", "ok", "requested", "already_started", "requested", "ok",
+        "requested", "already_started",
+    ]  # fmt: skip
+    for r in records(audit_file):
+        if r["command"] == "restart":
+            assert set(r) <= {"at", "actor", "command", "result", "tenant_id",
+                              "document_version_id", "attempt"}  # fmt: skip
+
+
+async def test_restart_checks_the_version_first_so_a_wrong_tenant_does_not_use_up_the_id(
+    stack: Stack, env: WorkflowEnvironment, tmp_path: Path
+) -> None:
+    """M2: a restart with the wrong tenant, an absent version or a version that is not `received`
+    is refused with nothing started; the id ``ingest:{version}:0`` stays free, so the correct restart
+    that follows starts. The engine's row-level security makes another tenant's version absent."""
+    from temporalio.service import RPCError
+
+    from llm_ingestion_workers.worker import lookup_from
+
+    audit_file = tmp_path / "audit"
+    audit = AuditLog(str(audit_file), actor="op")
+    lookup = lookup_from(stack.engine)
+    d, other = await stack.doc(), await stack.doc()
+    v = await stack.version(d, 1, "received", placed=False)
+    done = await stack.version(d, 2, "indexed")
+
+    async def not_started(version: uuid.UUID) -> None:
+        with pytest.raises(RPCError):  # no such workflow: the id was never used
+            await env.client.get_workflow_handle(f"ingest:{version}:0").describe()
+
+    async with cancel_workers(env.client, stack):
+        for tenant, version in [(other.tenant, v), (d.tenant, uuid.uuid4()), (d.tenant, done)]:
+            with pytest.raises(commands.Refused):
+                await commands.restart(env.client, audit, str(tenant), str(version), lookup=lookup)
+            await not_started(version)
+        assert await commands.restart(env.client, audit, str(d.tenant), str(v), lookup=lookup)
+        await commands.cancel(env.client, audit, f"ingest:{v}:0")
+
+    why = [r.get("why") for r in records(audit_file) if r["result"] == "refused"]
+    assert why == ["version_not_found", "version_not_found", "not_received"]

@@ -11,7 +11,8 @@ LLD 12.1, 13.3, 7.3.
   with cause `stage_timeout`.
 
 ## Not built
-`parse` does not exist in the engine (engine 0.3.0 has no `parse`, `chunk`, `enrich` or
-`embed_store`), so no memory behaviour of a parse can be observed or tuned yet. Nothing here can be
-checked until it does. When it is built, the pod's memory limit and the child limits are the
-settings to read; the alert needs a kube-state-metrics series added to a registry first.
+`parse` exists in the engine now (0.4.0, untagged) and runs here on small documents (a 60 page PDF
+and a Word specification, in the tests), but no memory figure was measured: the pod's memory limit
+and the child limits (`PARSE_CHILD_MEMORY_BYTES` and the rest, read from the engine's settings) are
+design defaults to be set from a benchmark on real tender documents and scans (row W7.1, IOQ-11).
+The alert needs a kube-state-metrics series added to a registry first.

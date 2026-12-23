@@ -97,8 +97,9 @@ Nothing here is faked. Each item needs a metric or a design decision that does n
 * **AL-8**: only "an erase still held or still finding data left after about a day" is covered,
   with a gap: a hold wait can last 3,600 s, so one wait can span an hour window and be missed.
   Not covered: an erase waiting on something that emits no metric, a cancelled erase (IWC-9), a
-  tenant purge past day 5 (the tenant scope is not built in the engine), and a purged tombstone
-  with a live version (a sweep of the Ingestion Service, not built).
+  tenant purge past day 5 (the tenant scope is built since engine 0.4.0, untagged, but no metric
+  carries an erase's age, so the clause cannot be written), and a purged tombstone with a live
+  version (a sweep of the Ingestion Service, J6 in engine 0.4.0, which emits no metric read here).
 * **IWAL-6, the page past day 5 of a tenant purge**: it is AL-8's tenant clause.
 
 ## The control-queue SLO (LLD 14.6, W8.3)

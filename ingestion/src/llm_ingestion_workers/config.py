@@ -25,7 +25,7 @@ REQUIRED_OUTSIDE_LOCAL = (
 )
 # What a pod of one role must not hold (IWS-12): the other role's credentials and addresses.
 FOREIGN_SETTINGS: dict[Role, tuple[str, ...]] = {
-    "erase": ("key_service_token", "key_service_base_url"),
+    "erase": ("openbao_addr", "openbao_ca_file", "openbao_auth_role", "openbao_token_file"),
     "ingest": ("iam_base_url", "ledger_bucket"),
 }
 # Slots on the work queue: one parse per pod on ingest (ING WK-5), many short deletes on erase.
@@ -67,8 +67,14 @@ class Settings(PlatformSettings):
     rg_base_url: str | None = None
     gateway_base_url: str | None = None
     domain_profile_base_url: str | None = None
-    key_service_base_url: str | None = None  # ingest role only
-    key_service_token: SecretStr | None = None  # ingest role only
+    # The key service is OpenBao's transit, read through Platform's library (engine 0.4.0); the
+    # names are the library's and the engine's own. The ingest role only (IWS-12). The transit
+    # mount and key template have defaults in the engine and are not credentials, so they are not
+    # mirrored here.
+    openbao_addr: str | None = None
+    openbao_ca_file: str | None = None
+    openbao_auth_role: str | None = None
+    openbao_token_file: str | None = None  # local only: the library refuses it elsewhere
     iam_base_url: str | None = None  # erase role only
 
     @property

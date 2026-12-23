@@ -45,3 +45,8 @@ async def test_each_role_registers_only_its_own_lists(
         assert "EraseScopeWorkflow" in {w.__name__ for w in reg.workflows}
     assert reg.engine_version
     assert "await_closed" in _names(control)  # the one activity on the worker's own client
+    if role == "ingest":  # the engine's long stages that exist; intake_checks and enrich do not
+        assert {"resolve_collection", "parse", "chunk", "embed_store"} <= _names(work)
+        assert not {"intake_checks", "enrich"} & _names(work)
+    else:
+        assert not {"parse", "chunk", "embed_store"} & _names(work)

@@ -6,7 +6,8 @@ shows no open workflow started before the build that introduced it (IWV-4); ``re
 to check. ``test_patches`` fails on a patch call whose id is not listed, a listed id that nothing
 calls, and any call of ``workflow.patched`` that does not go through ``patched`` below.
 
-The registry is empty: no command order has changed since the first recorded histories.
+The first patch is ``erase-objects-and-caches`` (engine 0.4.0): the erase gained two deletes, a
+four-way verify and the tenant scope, so the histories recorded before it must replay as they were.
 """
 
 from __future__ import annotations
@@ -29,7 +30,42 @@ class Patch:
     introduced: str = ""
 
 
-REGISTRY: dict[str, Patch] = {}
+REGISTRY: dict[str, Patch] = {
+    "erase-objects-and-caches": Patch(
+        id="erase-objects-and-caches",
+        workflow="EraseScopeWorkflow",
+        reason="engine 0.4.0 adds delete_objects, delete_caches, the four counts of verify and "
+        "the tenant scope; a run recorded before it issued points and rows only and ended a "
+        "tenant erase refused",
+        removal="no open EraseScopeWorkflow started before the build that introduced it",
+    ),
+    "erase-tenant-regate": Patch(
+        id="erase-tenant-regate",
+        workflow="EraseScopeWorkflow",
+        reason="engine 0.4.0 refuses a tenant delete (a ValueError) unless the registry says the "
+        "tenant is being purged and its soak has run out; a retry never cures that, so a tenant "
+        "step that ends in the hold `unclassified` asks the gate again and ends on its answer "
+        "(one more activity command in that branch)",
+        removal="no open EraseScopeWorkflow of scope tenant started before the build that "
+        "introduced it",
+    ),
+    "ingest-parse-chunk": Patch(
+        id="ingest-parse-chunk",
+        workflow="IngestVersionWorkflow",
+        reason="engine 0.4.0 has parse and chunk: a `parsing` version goes on past "
+        "resolve_collection to parse and chunk and ends `chunked`; a run recorded before ended "
+        "`resolved` there (a `received` version still ends `resolved`, before intake_checks, and "
+        "needs no patch)",
+        removal="no open IngestVersionWorkflow started before the build that introduced it",
+    ),
+    "reindex-parse-chunk": Patch(
+        id="reindex-parse-chunk",
+        workflow="ReindexVersionWorkflow",
+        reason="engine 0.4.0 has parse and chunk: a re-index runs them after prepare_reindex and "
+        "ends `chunked`; a run recorded before ended `planned` there",
+        removal="no open ReindexVersionWorkflow started before the build that introduced it",
+    ),
+}
 
 
 def patched(patch_id: str) -> bool:

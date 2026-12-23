@@ -133,7 +133,7 @@ tests:
           - exp_labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
             exp_annotations:
               summary: An erase ended refused or held and deleted nothing
-              description: The gate refused or held, the id did not match the input, or the scope is not built; see RB-W8.
+              description: The gate refused or held, or the id did not match the input; nothing was deleted; see RB-W8.
   - name: a held erase tickets too
     interval: 1m
     input_series:
@@ -149,4 +149,4 @@ tests:
           - exp_labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
             exp_annotations:
               summary: An erase ended refused or held and deleted nothing
-              description: The gate refused or held, the id did not match the input, or the scope is not built; see RB-W8.
+              description: The gate refused or held, or the id did not match the input; nothing was deleted; see RB-W8.

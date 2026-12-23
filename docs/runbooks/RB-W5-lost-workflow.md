@@ -13,10 +13,24 @@ lives only in Temporal (LLD 8.6).
   duplicate (Ingestion Service LLD ID-34).
 * `python -m llm_ingestion_workers.operator --audit-file <file> held --reason <code>` lists the
   running workflows held for a reason.
+* `python -m llm_ingestion_workers.operator --audit-file <file> restart --tenant <tenant id> [--attempt <n>] <document version id>`
+  starts `ingest:{version}:{attempt}` the way the Ingestion Service's starter does (same type, queue,
+  input and reuse policy; a test compares the two on a real server). `--attempt` is the version's
+  `manual_retry` count (zero until a retry was asked); the command cannot read the row, so say it.
+  It reads the version first, through the engine under the tenant you name, and refuses with nothing
+  started when that tenant has no such version (a wrong tenant looks the same), the version is not
+  `received` or it is purged; the refusal is audited with a reason and no id is used up. Otherwise
+  it answers "started" or "already started: nothing changed" (the run is open, or ended normally),
+  and the audit record holds the two ids and the attempt. Run it in a worker pod: it opens the
+  engine with the pod's own database settings.
+  Only a certificate the Temporal authorizer lets start workflows can run it (LLD 13.4, IOQ-2).
+* The Ingestion Service's J2 does the same for every `received` version older than a minute, one
+  tenant at a time (`python -m ingestion.engine.jobs j2`, engine 0.4.0; read, not run here).
 
 ## Not built, say so rather than guess
-* **`restart <document_version_id>`** exists as a command that records the request and ends with
-  "not built": the Ingestion Service has no J2 sweep and no starter to ask (it has no code that
-  starts a workflow; `intake` only reports that one should start). The same for J8, the ledger
-  replay that starts an erase again.
-* So today a lost workflow cannot be restarted by a command in either repository.
+* Restarting an **erase**. `restart` is for the ingest id family. An erase is started again by the
+  Ingestion Service: a redelivered purge event, or J8 (RB-W8, RB-W7).
+* A retry (attempt 1 or more) runs `ReindexVersionWorkflow` by the Ingestion Workers LLD 5.2, but
+  the Ingestion Service's starter starts `IngestVersionWorkflow` for every attempt; `restart`
+  mirrors the starter, so it does the same. This is a difference between the two documents, open
+  with the Ingestion owner.

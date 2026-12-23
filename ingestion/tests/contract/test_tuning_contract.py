@@ -24,6 +24,9 @@ def default(field: str) -> object:
         (tuning.WORKFLOW_ACTIVE_BOUND_SECONDS, "workflow_bound_s"),
         (tuning.PARSE_START_TO_CLOSE_SECONDS, "parse_start_to_close_s"),
         (tuning.PARSE_ATTEMPTS, "parse_attempts"),
+        # engine 0.4.0 (working tree): the service now has these two settings
+        (tuning.HOLD_LIVENESS_BOUND_SECONDS, "hold_liveness_bound_s"),
+        (tuning.CANCEL_ACK_TIMEOUT_SECONDS, "cancel_ack_timeout_s"),
     ],
 )
 def test_constant_equals_the_service_default(ours: int, field: str) -> None:
@@ -42,16 +45,12 @@ def test_parse_schedule_to_close_equals_the_service_default() -> None:
 @pytest.mark.xfail(
     strict=True,
     raises=KeyError,
-    reason="the service has no setting for this pair (hold.liveness_bound_s, hold.backoff_cap_s, "
-    "cancel.ack_timeout_s are in its LLD 16 only); not verified in code",
+    reason="the service has no setting for this pair (hold.backoff_cap_s is in its LLD 16 only); "
+    "not verified in code",
 )
 @pytest.mark.parametrize(
     ("ours", "field"),
-    [
-        (tuning.HOLD_LIVENESS_BOUND_SECONDS, "hold_liveness_bound_s"),
-        (tuning.HOLD_BACKOFF_CAP_SECONDS, "hold_backoff_cap_s"),
-        (tuning.CANCEL_ACK_TIMEOUT_SECONDS, "cancel_ack_timeout_s"),
-    ],
+    [(tuning.HOLD_BACKOFF_CAP_SECONDS, "hold_backoff_cap_s")],
 )
 def test_pairs_the_service_has_no_setting_for(ours: int, field: str) -> None:
     assert ours == default(field)

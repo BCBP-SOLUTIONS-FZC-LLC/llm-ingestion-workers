@@ -6,12 +6,9 @@ four steps with a 30 s heartbeat timeout (``fence_and_hide``, ``delete_points``,
 and stop token, so a cancellation or a ``SIGTERM`` ends them at the next boundary (IWA-3, IWA-4).
 ``read_placement`` and ``ledger_and_publish`` have no heartbeat timeout and are one plain call.
 
-Never quarantine for an erase (LLD 7.2). The engine steps serve the scopes ``document_version``
-and ``tender``; a tenant scope is the engine's ``ValueError``, which the guard turns into
-``Unclassified``.
-
-Not wrapped, because the engine has no such function yet: ``delete_objects`` and ``delete_caches``
-(no S3 and no cache to delete), and the tenant scope of every step.
+Never quarantine for an erase (LLD 7.2). Since engine 0.4.0 every step serves the scopes
+``document_version``, ``tender`` and ``tenant``, and ``delete_objects`` (S3, heartbeat port and stop
+token) and ``delete_caches`` (Valkey, a short call with the background beat only) exist.
 """
 
 from __future__ import annotations
@@ -62,13 +59,18 @@ def deleted(d: Deleted) -> Outcome:
             "chunk_rows": d.chunk_rows,
             "versions": d.versions,
             "tombstones": d.tombstones,
+            "objects": d.objects,
+            "caches": d.caches,
         },
     )
 
 
 def verified(v: Verified) -> Outcome:
-    """What is left; the workflow retries until both are zero (LLD 6.3)."""
-    return Outcome(kind="ok", counts={"points": v.points, "rows": v.rows})
+    """What is left in the four stores; the workflow retries until all are zero (LLD 6.3)."""
+    return Outcome(
+        kind="ok",
+        counts={"points": v.points, "rows": v.rows, "objects": v.objects, "caches": v.caches},
+    )
 
 
 def published(p: Published) -> Outcome:
@@ -142,6 +144,32 @@ class EraseActivities:
 
         return await self._long("delete_rows", call)
 
+    @activity.defn(name="delete_objects")
+    async def delete_objects(self, tenant_id: str, target_id: str, scope: str) -> Outcome:
+        """Delete the scope's object versions in our working bucket, never Tender's source.
+
+        Stops at the next prefix on cancel or shutdown.
+        """
+
+        async def call(heartbeat: HeartbeatPort, stop: StopToken) -> Outcome:
+            got = await self._engine.delete_objects(
+                UUID(tenant_id), UUID(target_id), scope, heartbeat=heartbeat, stop=stop
+            )
+            return deleted(got)
+
+        return await self._long("delete_objects", call)
+
+    @activity.defn(name="delete_caches")
+    async def delete_caches(self, tenant_id: str, target_id: str, scope: str) -> Outcome:
+        """Delete the scope's cache keys; short, so the background beat only (no port)."""
+
+        async def call() -> Outcome:
+            return deleted(
+                await self._engine.delete_caches(UUID(tenant_id), UUID(target_id), scope)
+            )
+
+        return await self._plain("delete_caches", call)
+
     @activity.defn(name="verify")
     async def verify(self, tenant_id: str, target_id: str, scope: str) -> Outcome:
         """Count what is left in Qdrant and Postgres."""
@@ -154,14 +182,19 @@ class EraseActivities:
     @activity.defn(name="ledger_and_publish")
     async def ledger_and_publish(
         self, tenant_id: str, target_id: str, scope: str, points_left: int, rows_left: int,
-        trace_id: str,
+        trace_id: str, objects_left: int = 0, caches_left: int = 0,
     ) -> Outcome:  # fmt: skip
-        """Close the ledger and publish. A non-zero count is the engine's ``Hold``, not a close."""
+        """Close the ledger and publish. A non-zero count is the engine's ``Hold``, not a close.
+
+        The last two arguments are new with engine 0.4.0 and default to zero, so a call recorded
+        with six arguments still decodes.
+        """
 
         async def call() -> Outcome:
             got = await self._engine.ledger_and_publish(
-                UUID(tenant_id), UUID(target_id), scope, Verified(points_left, rows_left), trace_id
-            )
+                UUID(tenant_id), UUID(target_id), scope,
+                Verified(points_left, rows_left, objects_left, caches_left), trace_id,
+            )  # fmt: skip
             return published(got)
 
         return await run_activity(call)

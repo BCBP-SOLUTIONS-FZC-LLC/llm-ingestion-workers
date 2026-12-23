@@ -23,8 +23,12 @@ SEARCH_ATTRIBUTES = (
 END_GONE = "gone"
 END_NOT_MINE = "not_mine"
 END_QUARANTINED = "quarantined"
-END_RESOLVED = "resolved"
-END_PLANNED = "planned"  # a re-index whose plan is made and whose engine steps do not exist yet
+END_RESOLVED = "resolved"  # the placement is stored; ``intake_checks`` (S-02) is not built
+END_CHUNKED = (
+    "chunked"  # parse and chunk are done; ``enrich``, which embed_store needs, is not built
+)
+END_INDEXED = "indexed"  # every step ran (reachable once ``intake_checks`` and ``enrich`` exist)
+END_PLANNED = "planned"  # a re-index recorded before its steps were built (see patches.py)
 # What an erase ends with (LLD 6.3): nothing is deleted unless it ends ``erased``.
 END_ERASED = "erased"
 END_ABANDONED = "abandoned"  # the gate says the erase is no longer wanted

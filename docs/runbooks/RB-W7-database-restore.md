@@ -22,7 +22,18 @@ worker that keeps polling would parse, store and delete against a database that 
 Open workflows keep their history. On return each re-reads its row before it acts (LLD 8.6). An
 `erase:*` workflow either finishes against the restored rows or is started again under the same id.
 
+## Commands (names checked in the code of engine 0.4.0; none of it was run here)
+* Scale: `kubectl -n llm-ingestion-workers scale deployment/llm-ingestion-workers-ingest
+  deployment/llm-ingestion-workers-erase --replicas=0`, and back up in the order above (the
+  deployment names are the chart's).
+* J8, the ledger check or replay: `python -m ingestion.engine.jobs j8` (check) and
+  `python -m ingestion.engine.jobs j8-replay` (after a restore), one Kubernetes Job in the
+  Ingestion Service's deployment. Its docstring says that in restore mode, where no start is
+  allowed, **the steps run directly inside the Job** from the ledger entry's own placement (a tenant
+  erase waits for the gate), not through `erase:*` workflows. If that is so the erase deployment is
+  not needed for the replay, which differs from LLD 16.7 and from step 3 above; the Ingestion
+  Service wins, and the point is open with its owner (LI-18, Platform to confirm).
+
 ## Not built
-J8 (the ledger replay) and the Ingestion Service's post-restore consistency job do not exist, so
-steps 3 and 6 are manual and have no command. The S3 ledger object is not written (the engine has
-no S3 yet).
+The Ingestion Service's post-restore consistency job (R&G's, step 4) does not exist here. The drill
+(`W8.5`) has not been run: it needs a staging cluster and a real restore.

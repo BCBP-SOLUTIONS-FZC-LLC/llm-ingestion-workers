@@ -90,7 +90,12 @@ typecheck:
 
 .PHONY: vuln-check
 vuln-check:
-	$(UV) run --with pip-audit pip-audit --skip-editable
+	# CVE-2026-137940 (Pillow 13.0.0, GHSA-rr9w-vmjp-9cg9): an ImageMath integer divide or modulo of a
+	# mode-I TIFF crashes the process. No fixed Pillow release exists (13.0.0 is the latest on PyPI on
+	# 23 December 2026). Pillow comes in with the engine (llm-ingestion), which uses it only to flatten,
+	# resize and JPEG-encode rendered pages in its parse sandbox; the workers never import it. Remove the
+	# ignore when Pillow publishes a fix (the Ingestion Service's open item B13).
+	$(UV) run --with pip-audit pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
 # -----------------------------
 # TESTS
@@ -125,11 +130,20 @@ replay:
 	$(PY) -m pytest ingestion/tests/replay -q -p no:cacheprovider
 
 # Re-recording is allowed until the first deploy, never to make a replay pass after it. Real runs
-# (the real wrappers on the real engine, a real Temporal server) and the scripted 30-day hold.
+# (the real wrappers on the real engine, a real Temporal server) and the scripted 30-day hold. The
+# erase runs write the `_patched` and `erase_tenant_*` files; the three recorded before the patch
+# `erase-objects-and-caches` are left as they were (they prove the old order still replays). The
+# same for the ingest and re-index files recorded before the patches `ingest-parse-chunk` and
+# `reindex-parse-chunk` (`reindex_planned`, `reindex_redelivered`, `scripted_ingest_hold_30d_*`):
+# the new runs write `ingest_parse_*`, `reindex_parse_chunk` and the like, never over them.
 .PHONY: record-histories
 record-histories:
 	RECORD_HISTORIES=1 $(PY) -m pytest -m "integration or not integration" -q -p no:cacheprovider \
 		ingestion/tests/integration/test_ingest_real_engine.py \
+		ingestion/tests/integration/test_erase_real_engine.py \
+		ingestion/tests/integration/test_erase_tenant_real_engine.py \
+		ingestion/tests/integration/test_ingest_pipeline_real_engine.py \
+		ingestion/tests/integration/test_reindex_real_engine.py \
 		ingestion/tests/workflow/test_continue_as_new.py
 
 # -----------------------------
@@ -235,7 +249,7 @@ trivy: docker-build
 .PHONY: pin-base-images
 pin-base-images:
 	@set -e; \
-	 for img in python:3.15.2-slim-trixie ghcr.io/astral-sh/uv:0.13.12; do \
+	 for img in python:3.14.11-slim-trixie ghcr.io/astral-sh/uv:0.13.12; do \
 	   d=$$(docker buildx imagetools inspect $$img --format '{{.Manifest.Digest}}'); \
 	   sed -i.bak -E "s|$$img(@sha256:[0-9a-f]+)?|$$img@$$d|" Dockerfile && rm -f Dockerfile.bak; \
 	   echo "$$img $$d"; \

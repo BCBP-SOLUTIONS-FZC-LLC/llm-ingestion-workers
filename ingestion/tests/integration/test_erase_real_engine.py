@@ -1,5 +1,6 @@
 """W6.1 on the real thing: ``EraseScopeWorkflow`` on a real Temporal dev server, the real engine on
-real Postgres 19 (row security) and real Qdrant. Nothing is scripted.
+real Postgres 19 (row security), real Qdrant, real Valkey and floci for S3 (Built only, never
+Proven; build tracker 4b). Nothing is scripted.
 
 R&G is a closed port (``stack.py``), so these runs never reach the owner's service. That fixes
 what can be proven here: a version or a tender with no placement has no collection for
@@ -24,7 +25,14 @@ from temporalio.exceptions import CancelledError
 from llm_ingestion_workers.activities.control import ControlActivities
 from llm_ingestion_workers.activities.engine_api import EngineApi
 from llm_ingestion_workers.workflows import names
-from tests.integration.stack import RG_URL, Doc, Stack, open_stack
+from tests.integration.stack import (
+    RG_URL,
+    SOURCE_BUCKET,
+    Doc,
+    Stack,
+    need_floci,
+    open_stack,
+)
 from tests.integration.support_cancel import cancel_workers
 from tests.integration.support_erase import (
     activity_names,
@@ -61,11 +69,24 @@ async def quarantine_rows(stack: Stack, d: Doc) -> int:
         return int(await c.fetchval("SELECT count(*) FROM ingestion.quarantine"))
 
 
+async def seed_intermediates(stack: Stack, d: Doc, v: uuid.UUID) -> None:
+    """What an ingest leaves besides rows and points: objects in the working bucket and cache keys."""
+    await stack.put_object(f"{d.tenant}/ingestion/{v}/ir.json")
+    await stack.put_object(f"{d.tenant}/ingestion/{v}/chunks.json")
+    await stack.put_cache(d.tenant, "ir", f"{v}:p1")
+    await stack.put_cache(d.tenant, "profile", "unrelated")  # not this scope's: must stay
+
+
 async def test_a_purge_during_a_held_ingest_cancels_it_and_ends_erased_with_two_verifies(
     stack: Stack,
 ) -> None:
+    need_floci()
     d = await stack.doc()
     v = await stack.version(d, 1, "received", placed=False)
+    await seed_intermediates(stack, d, v)
+    # Tender's source object: never ours to delete (LLD 8.2)
+    assert stack.s3 is not None
+    await stack.s3.put(SOURCE_BUCKET, f"tenants/{d.tenant}/obj-{v}", b"source")
     async with (
         local_server() as env,
         cancel_workers(env.client, stack),
@@ -79,40 +100,43 @@ async def test_a_purge_during_a_held_ingest_cancels_it_and_ends_erased_with_two_
         with pytest.raises(WorkflowFailureError) as e:
             await ingest.result()
         assert isinstance(e.value.cause, CancelledError), "IWC-4: Cancelled, not failed"
-        await record(erase, "erase_document_cancels_ingest")
+        await record(erase, "erase_document_cancels_ingest_patched")
         ran = await activity_names(erase)
 
     assert ran[:2] == ["erase_should_proceed", "list_open_work"]
     assert "await_closed" in ran[: ran.index("fence_and_hide")], "IWC-6: closed before the fence"
     assert ran[ran.index("fence_and_hide") :] == [
-        "fence_and_hide", "read_placement", "delete_points", "delete_rows", "verify",
-        "list_open_work", "verify", "ledger_and_publish",
+        "fence_and_hide", "read_placement", "delete_points", "delete_rows", "delete_objects",
+        "delete_caches", "verify", "list_open_work", "verify", "ledger_and_publish",
     ]  # fmt: skip
+    assert await stack.objects(f"{d.tenant}/ingestion/{v}/") == 0
+    assert await stack.caches(d.tenant) == 1, "only the unrelated key is left"
+    assert await stack.s3.list_versions(SOURCE_BUCKET, f"tenants/{d.tenant}/obj-{v}"), (
+        "Tender's source object is untouched"
+    )
     assert await stack.state(d, v) == "purged"
     assert (await stack.ledger(d.tenant, "document_version", v))["status"] == "completed"
     assert await quarantine_rows(stack, d) == 0
 
 
-async def test_a_tender_erase_with_nothing_placed_runs_to_erased_with_no_fence(
+async def test_a_tender_erase_with_nothing_placed_deletes_its_objects_and_caches(
     stack: Stack,
 ) -> None:
+    need_floci()
     d = await stack.doc()
+    v = await stack.version(d, 1, "quarantined", placed=False)  # a row of the tender, no collection
+    await seed_intermediates(stack, d, v)
+    await stack.put_cache(d.tenant, "tender", f"{d.tender}")
     async with local_server() as env, erase_workers(env.client, stack):
         erase = await start_erase(env.client, erase_input(d, "tender", d.tender))
         assert await erase.result() == names.END_ERASED
-        await record(erase, "erase_tender_nothing_placed")
+        await record(erase, "erase_tender_objects_caches_patched")
         ran = await activity_names(erase)
     assert "fence_and_hide" not in ran and ran.count("verify") == 2
+    assert ran.count("delete_objects") == 1 and ran.count("delete_caches") == 1
+    assert await stack.objects(f"{d.tenant}/ingestion/{v}/") == 0
+    assert await stack.caches(d.tenant) == 1
     assert (await stack.ledger(d.tenant, "tender", d.tender))["status"] == "completed"
-
-
-async def test_a_tenant_erase_is_refused_before_anything_is_asked(stack: Stack) -> None:
-    """The engine has no tenant scope: the run ends ``refused`` and touches nothing."""
-    d = await stack.doc()
-    async with local_server() as env, erase_workers(env.client, stack):
-        erase = await start_erase(env.client, erase_input(d, "tenant", d.tenant))
-        assert await erase.result() == names.END_REFUSED
-        assert await activity_names(erase) == []
 
 
 async def test_with_r_and_g_down_the_erase_holds_deletes_nothing_and_never_quarantines(
@@ -131,7 +155,7 @@ async def test_with_r_and_g_down_the_erase_holds_deletes_nothing_and_never_quara
         with pytest.raises(WorkflowFailureError) as e:
             await erase.result()
         assert isinstance(e.value.cause, CancelledError)
-        await record(erase, "erase_cancelled_in_hold")
+        await record(erase, "erase_cancelled_in_hold_patched")
     # the fence ran (hidden, purged) but without a placement nothing could be deleted
     assert await stack.state(d, v) == "purged"
     assert await stack.points(d, v) == 3 and await stack.rows(d, v) == 3

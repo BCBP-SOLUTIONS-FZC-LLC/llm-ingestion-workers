@@ -61,7 +61,10 @@ class Outcome:
     """The one shape every activity wrapper returns (LLD 4.4).
 
     ``refuse`` is the engine declining to go on and saying why; it is not a failure and not a
-    quarantine.
+    quarantine. ``ref`` is the object key of what a stage wrote (the IR, the chunk set): an id, not
+    content, checked against its shape before it leaves the wrapper. ``ids`` are workflow ids
+    (``embed_store``'s ``cancel_ids``), each checked the same way. Both default to empty, so a
+    payload recorded before they existed still decodes.
     """
 
     kind: OutcomeKind
@@ -69,15 +72,22 @@ class Outcome:
     stage: str = ""
     counts: dict[str, int] = field(default_factory=dict)
     seconds: int = 0
+    ref: str = ""
+    ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class Continuation:
-    """Carried across continue-as-new (LLD 5.7): integers and codes only."""
+    """Carried across continue-as-new (LLD 5.7): integers, codes and the stages' object keys."""
 
     active_seconds: int
     hold_started_at: int
     stage: str
+    # The object keys the stages before ``stage`` wrote (``parse``'s IR, ``chunk``'s set): a hold
+    # that continues as new resumes at ``chunk`` or ``embed_store`` and needs them. Ids, not
+    # content; empty by default so a memo written before they existed still decodes.
+    ir_ref: str = ""
+    set_ref: str = ""
 
 
 @dataclass(frozen=True)

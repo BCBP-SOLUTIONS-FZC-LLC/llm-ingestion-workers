@@ -27,7 +27,8 @@ import importlib
 import signal
 import sys
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -105,6 +106,53 @@ async def connect(settings: Settings, runtime: Runtime) -> Client:
     )
 
 
+def default_engine_settings() -> EngineSettings:
+    """The engine's settings from the environment, without a workflow starter.
+
+    ``TEMPORAL_ADDRESS`` is this pod's own setting (LLD 15) and the engine reads the same name to
+    build a starter for the Ingestion Service's J1, J2, J3 and J8, which these workers never use:
+    without this a pod would open a second Temporal connection it does not need.
+    """
+    return EngineSettings(temporal_address=None)
+
+
+def lookup_from(engine: Engine) -> Callable[[str, str], Awaitable[tuple[str, str] | None]]:
+    """The engine's ``version_state`` as plain codes ``(state, tombstone)``, for ``restart``.
+
+    It is the engine's own read under the tenant given: another tenant's version answers None, as
+    an absent one does. The tombstone is ``""`` when there is none.
+    """
+    from llm_ingestion_workers.activities.engine_api import EngineApi, Gone
+
+    port = EngineApi(engine.context)
+
+    async def lookup(tenant_id: str, version_id: str) -> tuple[str, str] | None:
+        try:
+            s = await port.version_state(uuid.UUID(tenant_id), uuid.UUID(version_id))
+        except Gone:
+            return None
+        return s.state, s.tombstone or ""
+
+    return lookup
+
+
+@asynccontextmanager
+async def version_lookup() -> AsyncIterator[
+    Callable[[str, str], Awaitable[tuple[str, str] | None]]
+]:
+    """``lookup_from`` an engine built from this pod's settings, closed on every exit (LLD 14.7).
+
+    Run it in a worker pod, so the engine settings are the pod's own. The operator command is its
+    own process, so this is its one ``build`` (IWD-8), after the metrics identity (IWD-10).
+    """
+    setup_observability(Settings())  # type: ignore[call-arg]  # before build: IWD-10
+    engine = await build(default_engine_settings())
+    try:
+        yield lookup_from(engine)
+    finally:
+        await engine.aclose()
+
+
 def _pools_answer(engine: Engine) -> Callable[[], Any]:
     """A readiness check: one empty transaction through the engine's pool, for a throwaway tenant.
 
@@ -145,7 +193,7 @@ async def run(
     setup_observability(settings)  # before build: IWD-10
     app_metrics().engine(engine_version)
     client = client or await connect(settings, build_runtime(settings, metrics_address))
-    engine = await build(engine_settings or EngineSettings())
+    engine = await build(engine_settings or default_engine_settings())
     try:
         queues = settings.queues
         work_activities, control_activities = registrations.activities(engine, client)

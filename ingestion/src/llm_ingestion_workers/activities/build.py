@@ -1,7 +1,7 @@
 """What ``worker.main`` loads: the role's workflows and activity lists (LLD 5.3).
 
 Only what exists is registered. A name in ``ROLE_QUEUES`` with no method yet (promotion,
-object and cache deletes, the ingest work steps after ``resolve_collection``) is skipped; the
+``intake_checks`` and ``enrich``, whose engine functions are not built) is skipped; the
 queue table stays the one list of where each activity belongs (IWQ-2), so a method added later
 lands on the queue the table names with no edit here.
 """
@@ -17,18 +17,11 @@ from llm_ingestion_workers.activities.cancel import CancelActivities
 from llm_ingestion_workers.activities.control import ControlActivities
 from llm_ingestion_workers.activities.engine_api import ENGINE_VERSION, EngineApi
 from llm_ingestion_workers.activities.erase import EraseActivities
+from llm_ingestion_workers.activities.ingest import IngestActivities
 from llm_ingestion_workers.config import Settings
 from llm_ingestion_workers.queues import queues_for_role
 from llm_ingestion_workers.worker import Registrations
-from llm_ingestion_workers.workflows.erase import EraseScopeWorkflow
-from llm_ingestion_workers.workflows.ingest import IngestVersionWorkflow
-from llm_ingestion_workers.workflows.reindex import ReindexVersionWorkflow
-
-WORKFLOWS: dict[str, type] = {
-    "IngestVersionWorkflow": IngestVersionWorkflow,
-    "ReindexVersionWorkflow": ReindexVersionWorkflow,
-    "EraseScopeWorkflow": EraseScopeWorkflow,
-}
+from llm_ingestion_workers.workflows.registry import WORKFLOWS
 
 
 def _by_name(*holders: object) -> dict[str, Callable[..., Any]]:
@@ -50,7 +43,12 @@ def registrations(settings: Settings) -> Registrations:
     # ``engine`` is the bootstrap's Engine; only worker.py may import its type (IWD-8, IWD-11).
     def activities(engine: Any, client: Client) -> tuple[list[Any], list[Any]]:
         port = EngineApi(engine.context)
-        found = _by_name(ControlActivities(port), EraseActivities(port), CancelActivities(client))
+        found = _by_name(
+            ControlActivities(port),
+            EraseActivities(port),
+            IngestActivities(port),
+            CancelActivities(client),
+        )
         return (
             [found[n] for n in names.work_activities if n in found],
             [found[n] for n in names.control_activities if n in found],

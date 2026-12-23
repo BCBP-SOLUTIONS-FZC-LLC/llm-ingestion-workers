@@ -61,6 +61,9 @@ GONE_CODES = frozenset({"tenant", "version", "request", "deleted", "superseded"}
 # The ``refuse`` codes of ``erase_should_proceed``: the engine's own, not in the Ingestion Service
 # LLD 22 (``test_closed_lists`` reads them from the engine's ``iam_decision``).
 REFUSE_CODES = frozenset({"iam_unreachable", "iam_denied", "iam_error", "iam_not_configured"})
+# The one code a ``wait`` of ``erase_should_proceed`` carries (engine 0.4.0): the tenant soak, which
+# the engine counts itself. IAM's ``wait`` has no code; only that one is counted toward the refusal.
+SOAK_WAIT = "tenant_soak"
 
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -68,6 +71,19 @@ _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # only if it fits one of these. Re-index runs share the ingest family; promotion is out of launch.
 CANCEL_ID = re.compile(rf"ingest:{_UUID}:\d+|promotion:{_UUID}")
 WAIT_ID = re.compile(rf"erase:(document_version|tender):{_UUID}")
+
+
+def check_ref(ref: str, kind: str, tenant_id: str, version_id: str) -> str:
+    """``ref`` if it is exactly ``{tenant}/ingestion/{version}/{kind}/{sha256}.json``, else raise.
+
+    ``kind`` is ``ir`` or ``chunks`` (the working-bucket layout, Ingestion Service LLD 4.6).
+    A key the engine returns, or one a workflow hands back, is used only if it names this tenant's
+    and this version's own object (IWB-9); the engine checks the same prefix again.
+    """
+    shape = rf"{re.escape(tenant_id)}/ingestion/{re.escape(version_id)}/{kind}/[0-9a-f]{{64}}\.json"
+    if not re.fullmatch(shape, ref):
+        raise ValueError("an object key is outside the known shape")
+    return ref
 
 
 def closed(code: str | None, allowed: frozenset[str]) -> str:

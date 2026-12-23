@@ -76,8 +76,8 @@ async def test_a_30_day_hold_continues_as_new_and_replays() -> None:
 
         # scripted: named so (LI-15). The first run ends in a continue-as-new, the last one in the
         # release; together they are the hand-over. The middle runs add size, not coverage.
-        record_history(runs[0], "scripted_ingest_hold_30d_first")
-        record_history(runs[-1], "scripted_ingest_hold_30d_last")
+        record_history(runs[0], "scripted_ingest_received_hold_30d_first")
+        record_history(runs[-1], "scripted_ingest_received_hold_30d_last")
 
         replayer = Replayer(workflows=[IngestVersionWorkflow])
         for history in runs:

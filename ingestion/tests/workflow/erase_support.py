@@ -26,8 +26,21 @@ from .support import OK, Script
 TENANT = "11111111-1111-1111-1111-111111111111"
 TARGET = "33333333-3333-3333-3333-333333333333"
 PROCEED = Outcome(kind="ok", code="proceed")
-ZERO = Outcome(kind="ok", counts={"points": 0, "rows": 0})
-LEFT = Outcome(kind="ok", counts={"points": 2, "rows": 0})
+ZERO = Outcome(kind="ok", counts={"points": 0, "rows": 0, "objects": 0, "caches": 0})
+LEFT = Outcome(kind="ok", counts={"points": 2, "rows": 0, "objects": 0, "caches": 0})
+# what a delete answers when it removed nothing, and when it removed something
+NONE_DELETED = {
+    "delete_points": Outcome(kind="ok", counts={"points": 0}),
+    "delete_rows": Outcome(kind="ok", counts={"chunk_rows": 0, "versions": 0, "tombstones": 0}),
+    "delete_objects": Outcome(kind="ok", counts={"objects": 0}),
+    "delete_caches": Outcome(kind="ok", counts={"caches": 0}),
+}
+REMOVED = {
+    "delete_points": Outcome(kind="ok", counts={"points": 5}),
+    "delete_rows": Outcome(kind="ok", counts={"chunk_rows": 5, "versions": 1, "tombstones": 0}),
+    "delete_objects": Outcome(kind="ok", counts={"objects": 3}),
+    "delete_caches": Outcome(kind="ok", counts={"caches": 2}),
+}
 CLOSED = Outcome(kind="ok", code="closed")
 OPEN = Outcome(kind="wait", code="ack_timeout", counts={"open": 1})
 
@@ -40,11 +53,15 @@ class EraseScript(Script):
         replies.setdefault("list_open_work", [OpenWorkIds()])
         replies.setdefault("verify", [ZERO])
         replies.setdefault("await_closed", [CLOSED])
+        for name, nothing in NONE_DELETED.items():
+            replies.setdefault(name, [nothing])
         super().__init__(**replies)
 
 
-def erase_input(scope: str = "document_version", target: str = TARGET) -> EraseInput:
-    return EraseInput(scope, target, TENANT, "ledger", "trace", 0)  # type: ignore[arg-type]
+def erase_input(
+    scope: str = "document_version", target: str = TARGET, not_before: int = 0
+) -> EraseInput:
+    return EraseInput(scope, target, TENANT, "ledger", "trace", not_before)  # type: ignore[arg-type]
 
 
 def erase_id(inp: EraseInput) -> str:
