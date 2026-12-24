@@ -1,0 +1,80 @@
+{{- /* One Deployment per work queue (Ingestion Workers LLD 16.1). A pod runs a work worker on <queue> and a control worker on <queue>-control (Ingestion Workers LLD 3.4).
+Everything that holds a credential is read from the role's own entry, never from a shared value (IWS-12). */ -}}
+{{- range .Values.roles }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-ingestion-workers-{{ .name }}
+  namespace: {{ $.Values.namespace }}
+  labels: { app.kubernetes.io/name: llm-ingestion-workers, llm.bcbp/role: {{ .name }} }
+spec:
+  replicas: {{ .minReplicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: llm-ingestion-workers, llm.bcbp/role: {{ .name }} }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: llm-ingestion-workers, llm.bcbp/role: {{ .name }} }
+      # No prometheus.io/* annotations: they take one port and the pod has two scrape endpoints
+      # (ops 8080 and the Temporal runtime 9464). monitoring.yaml scrapes both with a PodMonitor.
+    spec:
+      serviceAccountName: {{ .serviceAccount.name }}
+      automountServiceAccountToken: false   # the pod calls no Kubernetes API; IRSA injects its own projected token
+      terminationGracePeriodSeconds: {{ add $.Values.worker.shutdownGraceSeconds $.Values.worker.terminationMarginSeconds }}
+      {{- if .parseRuntimeClassName }}
+      runtimeClassName: {{ .parseRuntimeClassName | quote }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { llm.bcbp/role: {{ .name }} } }
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: "{{ $.Values.image.repository }}:{{ required "image.tag is required" $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          ports:
+            - { name: ops, containerPort: 8080 }          # /health /live /ready /metrics (fastapicommon)
+            - { name: sdk-metrics, containerPort: 9464 }  # /metrics: Temporal SDK telemetry and workflow-side metrics
+          env:
+            {{- include "llm-ingestion-workers.env" (dict "root" $ "role" .) | nindent 12 }}
+          envFrom:
+            - secretRef: { name: {{ .secretName }} }
+          livenessProbe:  { httpGet: { path: /live, port: ops }, periodSeconds: 10, failureThreshold: 3 }
+          readinessProbe: { httpGet: { path: /ready, port: ops }, periodSeconds: 5 }
+          resources: {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - { name: temporal-tls, mountPath: /var/run/temporal-tls, readOnly: true }
+            - { name: codec-key, mountPath: /var/run/codec, readOnly: true }
+            - { name: scratch, mountPath: /scratch }
+      volumes:
+        {{- include "llm-ingestion-workers.volumes" . | nindent 8 }}
+{{- if ge (int .minReplicas) 2 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget            # at least one pod per deployment during a drain (Ingestion Workers LLD 16.4); none for one replica: it would block every drain
+metadata: { name: llm-ingestion-workers-{{ .name }}, namespace: {{ $.Values.namespace }} }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: llm-ingestion-workers, llm.bcbp/role: {{ .name }} } }
+{{- end }}
+{{- if $.Values.autoscaling.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject                   # scale on task-queue backlog, one pod per N queued activities (Ingestion Workers LLD 16.3)
+metadata: { name: llm-ingestion-workers-{{ .name }}, namespace: {{ $.Values.namespace }} }
+spec:
+  scaleTargetRef: { name: llm-ingestion-workers-{{ .name }} }
+  minReplicaCount: {{ .minReplicas }}
+  maxReplicaCount: {{ .maxReplicas }}
+  triggers:
+    - type: external
+      metadata:
+        scalerAddress: {{ required "autoscaling.kedaTemporalScaler is required when autoscaling.enabled" $.Values.autoscaling.kedaTemporalScaler | quote }}
+        namespace: {{ $.Values.temporal.namespace | quote }}
+        taskQueue: {{ .queue | quote }}
+        targetQueueSize: {{ .queuedActivitiesPerPod | quote }}
+{{- end }}
+{{- end }}

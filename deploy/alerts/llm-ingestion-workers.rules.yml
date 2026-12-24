@@ -1,0 +1,106 @@
+# The workers' own alerts IWAL-1, IWAL-2, IWAL-4 and IWAL-6 (Ingestion Workers LLD 14.5).
+# IWAL-3 and IWAL-5 are not written: no series in docs/observability/metric-registry.md carries a
+# certificate's expiry or an OOM kill (see "Alerts not written" there).
+#
+# Numbers are the LLD's design defaults, to be set at the first integration run. The SDK's duration
+# histograms are in milliseconds (the runtime does not set durations_as_seconds), so a bound of
+# 30 s is 30000 here. `service` is the central label every series of this pod carries.
+groups:
+  - name: llm-ingestion-workers
+    rules:
+      - alert: IWAL1NonDeterminism
+        expr: >-
+          sum by (task_queue, workflow_type) (
+            increase(temporal_workflow_task_execution_failed{service="llm-ingestion-workers",failure_reason="NonDeterminismError"}[10m])
+          ) > 0
+        labels: {alert_id: IWAL-1, severity: page, runbook: RB-W1}
+        annotations:
+          summary: A workflow replayed differently from its history
+          description: A workflow task failed with a non-determinism error. Do not roll forward; see RB-W1.
+
+      - alert: IWAL1WorkflowTaskFailures
+        expr: >-
+          sum by (task_queue) (rate(temporal_workflow_task_execution_failed{service="llm-ingestion-workers"}[10m]))
+          / sum by (task_queue) (rate(temporal_workflow_task_execution_latency_count{service="llm-ingestion-workers"}[10m]))
+          > 0.01
+        labels: {alert_id: IWAL-1, severity: page, runbook: RB-W1}
+        annotations:
+          summary: More than 1 percent of workflow tasks fail
+          description: Workflow task failures above 1 percent over 10 minutes on a queue; see RB-W1.
+
+      - alert: IWAL2ControlQueueNotServed
+        expr: >-
+          histogram_quantile(0.95, sum by (le, task_queue) (
+            rate(temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue=~"llm-ingestion-control|llm-ingestion-erase-control"}[10m])
+          )) > 30000
+        for: 10m
+        labels: {alert_id: IWAL-2, severity: ticket, runbook: RB-W3}
+        annotations:
+          summary: A control queue waits more than 30 s at p95
+          description: Schedule-to-start p95 on a control queue is above 30000 ms for 10 minutes; see RB-W3.
+
+      - alert: IWAL2ControlQueueNotServedPage
+        expr: >-
+          histogram_quantile(0.95, sum by (le, task_queue) (
+            rate(temporal_activity_schedule_to_start_latency_bucket{service="llm-ingestion-workers",task_queue=~"llm-ingestion-control|llm-ingestion-erase-control"}[10m])
+          )) > 30000
+        for: 30m
+        labels: {alert_id: IWAL-2, severity: page, runbook: RB-W3}
+        annotations:
+          summary: A control queue has waited more than 30 s at p95 for 30 minutes
+          description: As IWAL2ControlQueueNotServed, past 30 minutes; see RB-W3.
+
+      # IWAL-4: a queue with no activity poller. A pod that is gone takes its series with it, so each
+      # queue also has an absent() rule. Every queue has activity pollers: the work worker polls
+      # activities too (LLD 3.4).
+      - alert: IWAL4NoPoller
+        expr: >-
+          sum by (task_queue) (temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task"}) == 0
+        for: 5m
+        labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3}
+        annotations:
+          summary: A queue has no poller
+          description: No activity poller on a queue for 5 minutes; see RB-W3.
+
+      - alert: IWAL4IngestQueueAbsent
+        expr: absent(temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion"})
+        for: 5m
+        labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion}
+        annotations:
+          summary: No worker reports a poller on llm-ingestion
+          description: The queue has no poller series for 5 minutes; see RB-W3.
+
+      - alert: IWAL4IngestControlQueueAbsent
+        expr: absent(temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion-control"})
+        for: 5m
+        labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion-control}
+        annotations:
+          summary: No worker reports a poller on llm-ingestion-control
+          description: The queue has no poller series for 5 minutes; see RB-W3.
+
+      - alert: IWAL4EraseQueueAbsent
+        expr: absent(temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion-erase"})
+        for: 5m
+        labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion-erase}
+        annotations:
+          summary: No worker reports a poller on llm-ingestion-erase
+          description: The queue has no poller series for 5 minutes; see RB-W3.
+
+      - alert: IWAL4EraseControlQueueAbsent
+        expr: absent(temporal_num_pollers{service="llm-ingestion-workers",poller_type="activity_task",task_queue="llm-ingestion-erase-control"})
+        for: 5m
+        labels: {alert_id: IWAL-4, severity: page, runbook: RB-W3, task_queue: llm-ingestion-erase-control}
+        annotations:
+          summary: No worker reports a poller on llm-ingestion-erase-control
+          description: The queue has no poller series for 5 minutes; see RB-W3.
+
+      # IWAL-6: the page when a tenant purge passes day 5 is AL-8, whose clause needs the age of a
+      # tenant erase; the tenant erase is built (engine 0.4.0, untagged) but no metric carries its
+      # age. A gate that says hold ends the run `held`; it is counted as `held` and this rule covers
+      # it with `refused`.
+      - alert: IWAL6EraseRefused
+        expr: sum(increase(llm_ingestion_workers_workflow_ends_total{workflow="erase",end=~"refused|held"}[15m])) > 0
+        labels: {alert_id: IWAL-6, severity: ticket, runbook: RB-W8}
+        annotations:
+          summary: An erase ended refused or held and deleted nothing
+          description: The gate refused or held, or the id did not match the input; nothing was deleted; see RB-W8.

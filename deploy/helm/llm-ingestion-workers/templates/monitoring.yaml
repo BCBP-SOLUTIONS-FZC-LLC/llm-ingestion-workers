@@ -1,0 +1,16 @@
+{{- /* Two scrape endpoints per pod, both /metrics (Ingestion Workers LLD 14.1, option A): the ops server and the Temporal runtime.
+Needs the Prometheus Operator CRDs; off by default so a first install on a cluster without them does not fail. */ -}}
+{{- if .Values.podMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: llm-ingestion-workers
+  namespace: {{ .Values.namespace }}
+  labels: { app.kubernetes.io/name: llm-ingestion-workers }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: llm-ingestion-workers }
+  podMetricsEndpoints:
+    - { port: ops, path: /metrics, interval: {{ .Values.podMonitor.interval | quote }} }          # fastapicommon: activity-side metrics
+    - { port: sdk-metrics, path: /metrics, interval: {{ .Values.podMonitor.interval | quote }} }  # Temporal SDK and workflow-side metrics
+{{- end }}

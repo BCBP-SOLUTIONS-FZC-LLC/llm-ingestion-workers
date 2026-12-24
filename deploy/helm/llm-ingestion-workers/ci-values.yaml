@@ -1,0 +1,34 @@
+# Inputs for `make chart-check` only: they fill the required values so the chart renders, with every
+# optional object turned on so each one is linted and schema-checked. Not a deployment.
+image: { tag: render-check }
+temporal: { address: temporal.example.invalid:7233, namespace: llm-ingestion-test }
+roles:
+  - name: ingest
+    queue: llm-ingestion
+    serviceAccount: { name: llm-ingestion-workers-ingest, irsaRoleArn: "arn:aws:iam::000000000000:role/render-check-ingest" }
+    secretName: llm-ingestion-workers-ingest-secrets
+    temporalTlsSecretName: llm-ingestion-workers-ingest-temporal-tls
+    codecKey: { secretName: llm-ingestion-workers-ingest-codec-key, keyId: k1 }
+    minReplicas: 2
+    maxReplicas: 10
+    maxConcurrentActivities: 1
+    queuedActivitiesPerPod: 1
+    resources: { requests: { cpu: "2", memory: 8Gi }, limits: { memory: 8Gi } }
+    scratch: { medium: Memory, sizeLimit: 4Gi }
+    parseRuntimeClassName: gvisor
+  - name: erase
+    queue: llm-ingestion-erase
+    serviceAccount: { name: llm-ingestion-workers-erase, irsaRoleArn: "arn:aws:iam::000000000000:role/render-check-erase" }
+    secretName: llm-ingestion-workers-erase-secrets
+    temporalTlsSecretName: llm-ingestion-workers-erase-temporal-tls
+    codecKey: { secretName: llm-ingestion-workers-erase-codec-key, keyId: k1 }
+    minReplicas: 1
+    maxReplicas: 2
+    maxConcurrentActivities: 20
+    queuedActivitiesPerPod: 20
+    resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 1Gi } }
+    scratch: { medium: "", sizeLimit: 256Mi }
+    parseRuntimeClassName: ""
+podMonitor: { enabled: true }
+nightlyReplay: { enabled: true }
+autoscaling: { enabled: true, kedaTemporalScaler: keda-temporal-scaler.example.invalid:6000 }

@@ -1,0 +1,62 @@
+# The Ingestion Service alerts AL-1, AL-2, AL-3, AL-6 and AL-8 (Ingestion Service LLD 15.5), read
+# from the workers' metrics. Each rule says which clause of the alert it covers; the clauses no
+# workers metric can answer are listed in docs/observability/metric-registry.md ("Alerts not
+# written") and are not faked here. AL-1 has no rule at all: it needs the single-writer gauge, which
+# is the service's and not built.
+groups:
+  - name: llm-ingestion-service-alerts
+    rules:
+      # AL-2, the clause "a quota or residency refusal is seen", and the holds the Ingestion Workers
+      # LLD 8.2 says alert at once. Not covered: "a hold open past 50 percent of the liveness
+      # bound": no workers metric carries how long one hold has been open.
+      - alert: AL2HoldRefusalOrAtOnce
+        expr: >-
+          sum by (code) (increase(llm_ingestion_workers_hold_waits_total{code=~"gateway_quota|residency_capacity|key_access_denied|tenant_collection_unresolved|unclassified"}[10m])) > 0
+        labels: {alert_id: AL-2, severity: ticket, runbook: ING RB-1}
+        annotations:
+          summary: A hold the workers alert on at once
+          description: A quota or residency refusal, a refused key-service credential, a collection that is not resolved, or an unclassified hold. Find the dependency from the code; RB-W10 here, ING RB-1.
+
+      # AL-3, the clause "any quarantine of class contract". Not covered: class `unclassified` and
+      # the cause `collection_slot_unavailable`: the metric has no cause label.
+      - alert: AL3ContractQuarantine
+        expr: sum by (reason) (increase(llm_ingestion_workers_quarantine_total{class="contract"}[10m])) > 0
+        labels: {alert_id: AL-3, severity: ticket, runbook: ING RB-2}
+        annotations:
+          summary: A version was quarantined for a contract violation
+          description: Read the quarantine row and tell the peer that owns the contract.
+
+      - alert: AL3ContractQuarantineRepeated
+        expr: sum(increase(llm_ingestion_workers_quarantine_total{class="contract"}[10m])) >= 5
+        labels: {alert_id: AL-3, severity: page, runbook: ING RB-2}
+        annotations:
+          summary: Five contract quarantines in 10 minutes
+          description: A peer is sending something the contract does not allow.
+
+      # AL-6, the first timeout only. Not covered: "no acknowledgement in 10 minutes" (the page). A
+      # cancel backs off with full jitter up to 3,600 s, so one stuck cancel can go longer than 10
+      # minutes between timeouts, and the metric has no workflow label to sum the wait per cancel.
+      - alert: AL6CancelNotAcknowledged
+        expr: sum(increase(llm_ingestion_workers_cancel_ack_timeouts_total[5m])) > 0
+        labels: {alert_id: AL-6, severity: ticket, runbook: ING RB-4}
+        annotations:
+          summary: A cancel got no acknowledgement within 60 s
+          description: The erase or the supersession waits and sends the cancel again; see RB-W3 here and ING RB-4.
+
+      # AL-8, one clause: a document or tender erase that is still held or still finding data left
+      # after 23 to 24 hours (activity in the last hour and in the hour 23 hours ago). A hold wait
+      # can be as long as 3,600 s, so one wait can span a whole window and the rule can miss it. Not covered:
+      # an erase that waits for something that emits no metric, a cancelled erase (IWC-9), a tenant
+      # purge past day 5 (the tenant scope is built since engine 0.4.0, untagged, but no metric carries
+      # a purge's age), and a purged tombstone with a live
+      # version (the service's sweep, not built).
+      - alert: AL8EraseStillRetrying
+        expr: >-
+          (sum(increase(llm_ingestion_workers_hold_waits_total{stage="erase"}[1h])) or vector(0))
+          + (sum(increase(llm_ingestion_workers_erase_passes_total{clean="false"}[1h])) or vector(0)) > 0
+          and (sum(increase(llm_ingestion_workers_hold_waits_total{stage="erase"}[1h] offset 23h)) or vector(0))
+          + (sum(increase(llm_ingestion_workers_erase_passes_total{clean="false"}[1h] offset 23h)) or vector(0)) > 0
+        labels: {alert_id: AL-8, severity: ticket, runbook: ING RB-6}
+        annotations:
+          summary: An erase has been held or retrying for about a day
+          description: Open the erase workflow and the ledger; RB-W10 here names what holds it, ING RB-6 the redrive.

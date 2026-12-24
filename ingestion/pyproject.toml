@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-ingestion-workers"
+version = "0.1.0"
+description = "LLM Ingestion Workers (LLD: docs/lld/llm-ingestion-workers-lld.md)"
+# 3.14 and above: the engine's range, and platform-encryption's limit (the TL's range decision, IOQ-30).
+requires-python = ">=3.14"
+dependencies = [
+    "temporalio==1.38.0",
+    "pydantic-settings>=2.2",
+    "cryptography>=50",
+    "uvicorn>=0.29",
+    "platform-fastapicommon>=0.10.0,<0.11",
+    # The engine: imported as `ingestion`, only from activities/engine_api.py (IWD-11).
+    "llm-ingestion",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+# The engine is pinned by an annotated tag over git (Ingestion Workers LLD 4.6).
+[tool.uv.sources]
+llm-ingestion = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-ingestion.git", tag = "engine-v0.4.0" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_ingestion_workers"]

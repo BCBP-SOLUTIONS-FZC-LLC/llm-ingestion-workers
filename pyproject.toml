@@ -1,0 +1,35 @@
+# Virtual workspace root: no package of its own. The one member `ingestion` builds the one image
+# (Ingestion Workers LLD 3.2). Tool settings are shared from here; they match llm-ingestion's.
+[tool.uv.workspace]
+members = ["ingestion"]
+
+[tool.pytest.ini_options]
+testpaths = ["ingestion/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-m 'not integration'"
+markers = [
+    "integration: needs a real Temporal dev server or the real stack; run by `make test-ci`",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["ingestion/src", "ingestion/tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "D", "ANN"]
+ignore = ["D105", "D107", "D203", "D213", "D401", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["D", "ANN", "E501"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = "ingestion/src"
+packages = ["llm_ingestion_workers"]
+
+[tool.coverage.run]
+source = ["ingestion/src"]

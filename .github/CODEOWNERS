@@ -1,0 +1,5 @@
+# Every file requires review from Vijay (the only code owner).
+* @vijay-bcbp
+
+# Workflow and release automation changes require explicit sign-off.
+.github/workflows/ @vijay-bcbp
